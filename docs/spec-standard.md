@@ -58,7 +58,7 @@ Behavioural numbers stay. These are data ranges, validation limits, precision, t
 - Every requirement is tagged **Must**, **Should** or **May**.
 - Every requirement has an ID made of the tool prefix and a number, e.g. `CS-12`. IDs are never reused. A removed requirement keeps its number, marked *Withdrawn*.
 - A requirement states one testable behaviour.
-- Prefixes: `CS` Chem Search, `DS` DILI Score, `RO` RO2.
+- Prefixes: `CS` Chem Search, `DS` DILI Score, `RO` RO2, `TB` the toolbox itself (what it provides to every tool).
 
 ### Required sections
 
