@@ -1,32 +1,50 @@
 schema: spec-driven
 
-# Project context (optional)
-# Add only constraints that should guide OpenSpec artifacts and workflows.
-# Include constraints an agent cannot infer by reading the code.
-# Keep general project documentation and discoverable codebase facts out.
-# Example:
-#   context: |
-#     Designs and tasks must cover Windows, macOS, and Linux
-#     Write all artifacts in Spanish
+# The spec-driven schema already requires behaviour-only specs, one behaviour per
+# requirement, testable scenarios, and technology choices in design.md. The rules
+# below add only what is specific to this project. The detail lives in
+# docs/spec-standard.md, which agents read directly, so it is not repeated here.
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always state what is out of scope
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+context: |
+  This repo is the LTKB Toolbox: one application made of standalone tools.
+  Before writing any artifact, read docs/spec-standard.md. It is the authority
+  for the tool contract, what the toolbox provides to every tool, and how
+  specs are written. Do not contradict it.
 
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+  Capabilities: one per tool, named after its folder (chem-search, dili-score,
+  ro2), plus toolbox-shell for what the toolbox provides to every tool. Do not
+  split a tool across several capabilities.
+
+  Requirement IDs use the tool prefix and a number: CS, DS, RO, and TB for
+  toolbox-shell. An ID is never reused, even after its requirement is removed.
+
+  Any call to a third-party service needs explicit approval and must be stated
+  in the spec.
+
+rules:
+  proposal:
+    - Name the tool or toolbox concern each capability belongs to.
+    - State what is out of scope.
+  specs:
+    - Put the ID and priority tag in the requirement name, for example "CS-12 (Must) Show match count". Priority is Must, Should or May.
+    - Write each requirement body with SHALL. `openspec validate` requires it, and the tag in the name carries the priority.
+    - Describe what the tool does, never how it looks. No sizes, colours, fonts or animation. Do not rely on colour alone to carry meaning.
+    - Do not restate what the toolbox provides to every tool. State a deviation only when the tool needs one.
+    - For every failure, a scenario states what the user sees and that the user's work stays in place.
+    - Use concrete values in scenarios so a tester can run them.
+    - Put unresolved questions and future additions in the design's open questions, not in requirements.
+  design:
+    - Confirm the tool stays standalone: its own route, its own data declaration, no shared state with other tools.
+    - List every third-party call and mark it as needing approval.
+  tasks:
+    - For a new tool, include a task to register it in the toolbox tool list.
+    - Group tasks by tool so each tool can ship on its own.
+
+operations:
+  apply:
+    guidance:
+      - If the code needs behaviour the specs don't state, update the change first.
+      - Do not add a dependency from one tool to another.
+  archive:
+    guidance:
+      - After archiving a tool's first change, tell the user its SPEC.md is now superseded by openspec/specs/. Do not delete it unasked.
