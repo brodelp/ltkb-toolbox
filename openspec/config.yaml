@@ -34,7 +34,7 @@ rules:
     - Use concrete values in scenarios so a tester can run them.
     - Put unresolved questions and future additions in the design's open questions, not in requirements.
   design:
-    - Confirm the tool stays standalone: its own route, its own data declaration, no shared state with other tools.
+    - Confirm the tool stays standalone, with its own route, its own data declaration and no shared state with other tools.
     - List every third-party call and mark it as needing approval.
   tasks:
     - For a new tool, include a task to register it in the toolbox tool list.
