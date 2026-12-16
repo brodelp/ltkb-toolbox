@@ -8,6 +8,7 @@ The repo has no application code, only per-tool specs, datasets and `docs/spec-s
 - The standard asks for one deployable application, read-only data replaced by restart, and no third-party calls.
 - Hosting is a cloud VM, so the app ships as a container, with Docker Compose acceptable. Code lives in an FDA GitLab repo, whose pipeline already runs SAST and secret detection.
 - The dataset is treated as constant for now.
+- Development happens on Windows with VS Code and Docker Desktop on its VM backend (not WSL 2), with no Python on the host. Bind mounts from the Windows folder are slower than on Linux and do not deliver file-change events to containers.
 
 ## Goals / Non-Goals
 
@@ -16,6 +17,7 @@ The repo has no application code, only per-tool specs, datasets and `docs/spec-s
 - A runnable app a tool can plug into by adding one registry entry and, if it needs a server, one API router.
 - Everything a tool inherits (frame, navigation, version display, appearance, accessibility baseline) in one place.
 - One container image, one Compose file, one CI pipeline that tests and builds it.
+- A developer can start, test and debug everything with Docker alone.
 
 **Non-Goals:**
 
@@ -71,24 +73,48 @@ The shell is built with semantic landmarks, a skip link and visible focus (TB-10
 - A Compose file with one service, the data directory mounted read-only, a restart policy and a health check on `/api/health`.
 - The version comes from the build, set from the git tag or commit, so the footer shows what is running (TB-08).
 
-### D9. Repo layout
+### D9. Containerized development
+
+`compose.dev.yaml` runs three services:
+
+- `backend`: Python with uvicorn `--reload`.
+- `frontend`: the Vite dev server, proxying `/api` to `backend`.
+- `workspace`: one image holding both pinned toolchains, plus git. The `.devcontainer` attaches VS Code to it for editing, linting and running tests.
+
+Source is bind-mounted into all three. `node_modules` and the Python virtual environment live in named volumes shared by the services, so the slow Windows bind mount carries only source, and host files never overwrite installed dependencies. The data directory is mounted read-only, as in production (TB-14).
+
+Because the Windows bind mount does not deliver file-change events, the Vite dev server uses polling and uvicorn uses its polling reloader. Both are set in the dev configuration, not in production.
+
+Browser tests run in the official Playwright image under a Compose profile named `e2e`, started with `docker compose -f compose.dev.yaml --profile e2e run --rm e2e`. The image runs with a larger shared-memory setting so Chromium does not crash.
+
+One versions file pins Node, Python and the Playwright image. The dev images, the production `Dockerfile` and CI all read it, so they do not drift apart.
+
+*Alternatives:* a single dev container with both toolchains and no Compose (couples the setup to one editor and hides the real service boundary), and moving the repo into WSL 2 (not installed on this machine).
+
+### D10. Repo layout
 
 ```
-frontend/   React app, registry, shared layout and theme
-backend/    FastAPI app, health and meta endpoints, tool routers
-data/       dataset files and manifest (read-only at runtime)
+frontend/      React app, registry, shared layout and theme
+backend/       FastAPI app, health and meta endpoints, tool routers
+data/          dataset files and manifest (read-only at runtime)
+docker/dev/    development images
+.devcontainer/ VS Code dev container, using the dev Compose services
 Dockerfile
 compose.yaml
+compose.dev.yaml
 ```
 
 Tool folders (`ro2/`, `dili-score/`, `chem-search/`) keep their `SPEC.md` and source datasets until their own changes move them.
 
-### D10. CI
+### D11. CI
 
-Add `lint`, `test` and `build` stages. `test` runs frontend unit tests, backend tests and the Playwright accessibility and no-external-request checks. `build` builds the image. The existing SAST and secret detection jobs are kept unchanged. Dependency and container scanning are candidates for a later change.
+Add `lint`, `test` and `build` stages. They use the same pinned versions as development. `test` runs frontend unit tests, backend tests and the Playwright accessibility and no-external-request checks. `build` builds the image. The existing SAST and secret detection jobs are kept unchanged. Dependency and container scanning are candidates for a later change.
 
 ## Risks / Trade-offs
 
+- **Bind mounts from Windows are slow and silent about changes** → polling reloads and named volumes for dependencies (D9). A task checks the drive is shared with Docker Desktop.
+- **A dependency change does not reach the named volume on its own** → the README documents the one reinstall command per side.
+- **Dev and production images drift apart** → both read the one versions file.
 - **Python version drift** → pin the Python and Node versions in the Dockerfile and the CI image, and use lockfiles for both.
 - **Registry and router lists disagree** → covered by the consistency test in D2.
 - **USWDS ships its own JavaScript and assets that must work under the strict CSP** → verify in the shell with the CSP on, and use only the parts the shared components need.
