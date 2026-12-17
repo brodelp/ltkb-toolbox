@@ -14,8 +14,8 @@
 
 ## 3. GitHub Actions
 
-- [ ] 3.1 Add `.github/workflows/ci.yml` (D3, D4) with lint-test, image build and browser-test jobs that only call `ci/*.sh`, read-only `contents` permission, and `test-results` uploaded on failure; verify the file parses and `actionlint` reports no problems
-- [ ] 3.2 Document both pipelines in the README (what runs where, that GitLab is primary and the GitHub copy is a mirror, how to run `ci/*.sh` locally) and update `design.md` D11 of `toolbox-shell` with a pointer to this change; verify the README commands run as written
+- [x] 3.1 Add `.github/workflows/ci.yml` (D3, D4) with lint-test, image build and browser-test jobs that only call `ci/*.sh`, read-only `contents` permission, and `test-results` uploaded on failure; verify the file parses and `actionlint` reports no problems
+- [x] 3.2 Document both pipelines in the README (what runs where, that GitLab is primary and the GitHub copy is a mirror, how to run `ci/*.sh` locally) and update `design.md` D11 of `toolbox-shell` with a pointer to this change; verify the README commands run as written
 
 ## 4. Integration
 

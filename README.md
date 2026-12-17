@@ -89,7 +89,26 @@ The app reads data once at start, so a replaced dataset only shows after a resta
 
 ## Continuous integration
 
-`.gitlab-ci.yml` builds the lint-and-test targets of the [`Dockerfile`](Dockerfile) and then the image. The existing SAST and secret detection jobs are unchanged. The jobs need a runner that can run Docker.
+GitLab (`git.fda.gov`) is the primary host. The GitHub copy is a mirror. Both run the same steps, because each pipeline only calls a script in [`ci/`](ci). The scripts read the pinned tool versions from [`.env`](.env), so CI uses the same versions as development and production.
+
+| Step | Script | GitLab job | GitHub job |
+| --- | --- | --- | --- |
+| Lint and unit tests | `ci/lint-test.sh [frontend\|backend]` | `lint-test-frontend`, `lint-test-backend` | same names |
+| Build the production image | `ci/build-image.sh <version>` | `build-image` | `build-image` |
+| Browser tests (Chromium, Firefox, WebKit) | `ci/e2e.sh [playwright arguments]` | `browser-tests` (manual) | `browser-tests` |
+
+GitLab also runs SAST and secret detection. The GitLab browser-test job is started by hand until the runner is confirmed to support Docker-in-Docker with about 2 GB of memory. The GitHub workflow is [`.github/workflows/ci.yml`](.github/workflows/ci.yml). It runs on pushes, pull requests and by hand, and only uses GitHub's own `checkout` and `upload-artifact` actions, each pinned to a commit.
+
+To run a step yourself, you only need Docker. From the repository root (in Git Bash on Windows):
+
+```
+sh ci/lint-test.sh                          # lint and unit tests, frontend and backend
+sh ci/build-image.sh local                  # builds ltkb-toolbox:local
+sh ci/e2e.sh                                # all 78 browser tests
+sh ci/e2e.sh --project=chromium             # arguments go to "playwright test"
+```
+
+`ci/e2e.sh` builds the production image with the fixture tools and fixture data, starts it on a private Docker network, runs the tests in the Playwright image, and removes everything afterwards. Nothing is bind-mounted, so it also works on Docker-in-Docker runners. On a failure it prints the app log and copies Playwright's results to `ci-results/` (ignored by git). Playwright retries a failed test once in CI and reports one that then passes as flaky. The script also checks that `PLAYWRIGHT_VERSION` in `.env` matches `@playwright/test` in `e2e/package.json`.
 
 ## Troubleshooting
 

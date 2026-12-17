@@ -46,7 +46,7 @@ GitHub: run on pushes to any branch, on pull requests, and by hand (`workflow_di
 
 ### D4. Pin actions by commit
 
-Third-party actions are limited to `actions/checkout`, pinned to a full commit SHA with the version in a comment. Everything else is a `run:` step calling `ci/*.sh`. GitLab keeps its `docker:27` images, which are already pinned by tag.
+Only two actions are used, both published by GitHub: `actions/checkout` and `actions/upload-artifact` (to keep the browser-test results when they fail). Each is pinned to a full commit SHA with its version in a comment. Everything else is a `run:` step calling `ci/*.sh`. Checkout does not keep the token (`persist-credentials: false`). GitLab keeps its `docker:27` images, which are already pinned by tag.
 
 ### D5. Failure output
 
@@ -58,6 +58,7 @@ Third-party actions are limited to `actions/checkout`, pinned to a full commit S
 - **FDA runner may not allow Docker-in-Docker or enough shared memory** → the GitLab browser-test job is manual, and `ci/e2e.sh` uses only plain `docker` commands, so it works on any Docker daemon.
 - **The mirror may lag or fail** → GitHub results are a second opinion; GitLab stays the source of truth and the required gate.
 - **The two hosts' Docker versions differ** → both use plain `docker build` and `docker run`; GitLab pins `docker:27`.
+- **A browser test times out on a slow runner** → Playwright retries once in CI (`CI=1` is set by `ci/e2e.sh`) and reports a test that passes on retry as flaky, so it stays visible.
 - **Playwright image or version drift** → `PLAYWRIGHT_VERSION` in `.env` feeds both the Dockerfile target and `e2e/package.json`; a script check fails if the two disagree.
 
 ## Open Questions

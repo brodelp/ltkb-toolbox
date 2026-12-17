@@ -110,6 +110,8 @@ Tool folders (`ro2/`, `dili-score/`, `chem-search/`) keep their `SPEC.md` and so
 
 Add `lint`, `test` and `build` stages. They use the same pinned versions as development. `test` runs frontend unit tests, backend tests and the Playwright accessibility and no-external-request checks. `build` builds the image. The existing SAST and secret detection jobs are kept unchanged. Dependency and container scanning are candidates for a later change.
 
+Later: the CI commands moved into shared `ci/*.sh` scripts, and a GitHub Actions workflow and browser-test jobs were added. See `openspec/changes/add-github-ci`.
+
 ## Risks / Trade-offs
 
 - **Bind mounts from Windows are slow and silent about changes** → polling reloads and named volumes for dependencies (D9). A task checks the drive is shared with Docker Desktop.
