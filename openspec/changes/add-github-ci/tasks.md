@@ -24,5 +24,6 @@
 
 ## Workflow follow-up
 
+- Task 4.2, GitHub half: done on 2026-12-17. Run 50101754472 on commit c514b07 passed `lint-test-frontend`, `lint-test-backend`, `build-image` and `browser-tests`. Still open: the GitLab pipeline run (the repo was not reachable), which also covers the `lint`, `test` and `build` jobs from `toolbox-shell`.
 - If the FDA runner supports it, make the GitLab browser-test job automatic.
 - Archive this change after review.
