@@ -51,9 +51,9 @@
 
 ## 7. Accessibility (TB-10)
 
-- [ ] 7.1 Add Playwright with axe-core, run through the `e2e` profile, for the tool list, the not-found page and a fixture tool, and verify zero WCAG 2.1 AA violations
-- [ ] 7.2 Add a keyboard test that the first Tab stop is "Skip to main content" and that navigation links are reachable with a visible focus indicator
-- [ ] 7.3 Write a short manual accessibility checklist for tool changes in `docs/` and verify it is linked from `docs/spec-standard.md`
+- [x] 7.1 Add Playwright with axe-core, run through the `e2e` profile, for the tool list, the not-found page and a fixture tool, and verify zero WCAG 2.1 AA violations
+- [x] 7.2 Add a keyboard test that the first Tab stop is "Skip to main content" and that navigation links are reachable with a visible focus indicator
+- [x] 7.3 Write a short manual accessibility checklist for tool changes in `docs/` and verify it is linked from `docs/spec-standard.md`
 
 ## 8. Packaging and CI (TB-15)
 

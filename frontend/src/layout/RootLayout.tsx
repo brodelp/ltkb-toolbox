@@ -39,7 +39,11 @@ export function RootLayout({ tools }: { tools: readonly ToolEntry[] }) {
       <title>{title}</title>
       <SkipLink />
       <Header tools={tools} />
-      <main id="main-content" className="grid-container padding-y-4">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="grid-container padding-y-4"
+      >
         {dataFailed ? <DataLoadError /> : <Outlet />}
       </main>
       <Footer tool={tool} />

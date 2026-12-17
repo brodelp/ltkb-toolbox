@@ -31,7 +31,7 @@ Tool specs do not repeat these. A tool spec lists a deviation only when it needs
 | Policy links | A link to the HHS Vulnerability Disclosure Policy on every page |
 | Data source and version | The data source, dataset date and app version, shown where a tool has data |
 | Appearance | One shared visual design: layout, typography, spacing, colour palette and component styles |
-| Accessibility | Section 508 / WCAG 2.1 AA for everything outside a drawing or plotting canvas. A tool with a canvas provides a non-visual alternative where feasible |
+| Accessibility | Section 508 / WCAG 2.1 AA for everything outside a drawing or plotting canvas. A tool with a canvas provides a non-visual alternative where feasible. Tool changes follow the [accessibility checklist](accessibility-checklist.md) |
 | Browsers | Current versions of Chrome, Edge, Firefox and Safari on desktop. Mobile use is not required |
 | Access model | Public and read-only. No accounts. No uploads beyond what a tool states |
 | Third-party calls | None from the browser or server, except when the user follows an external link. A tool that needs one must say so and have it approved |

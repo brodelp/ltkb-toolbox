@@ -6,7 +6,9 @@ import type { ToolEntry } from './types'
  * `--mode e2e`. Production builds drop this file (see registry/index.ts).
  */
 function fixturePage(title: string) {
-  return async () => ({ default: () => <Page title={title}>{title} content</Page> })
+  return async () => ({
+    default: () => <Page title={title}>{title} content</Page>,
+  })
 }
 
 export const e2eTools: readonly ToolEntry[] = [
