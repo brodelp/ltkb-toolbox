@@ -22,32 +22,44 @@ secret_detection:
   stage: secret-detection
 
 # --- Lint, test and build ----------------------------------------------------
-# Every job builds a target of the one Dockerfile, so CI uses the same pinned
-# versions as development and production (they come from .env). These jobs
-# need a runner that can run Docker (docker-in-docker, or a shared socket).
+# Every job calls a script in ci/. The GitHub workflow calls the same scripts, and all of
+# them read the pinned tool versions from .env. These jobs need a runner that can run
+# Docker (docker-in-docker, or a shared socket).
 
 .docker:
   image: docker:27
   services:
   - docker:27-dind
-  before_script:
-  # Turn .env into --build-arg flags: NODE_VERSION=... becomes --build-arg NODE_VERSION=...
-  - BUILD_ARGS=$(sed -n "s/^\\([A-Z_]*=.*\\)/--build-arg \\1/p" .env | tr "\\n" " ")
 
 lint-test-frontend:
   extends: .docker
   stage: lint
   script:
-  - docker build --target frontend-check $BUILD_ARGS .
+  - sh ci/lint-test.sh frontend
 
 lint-test-backend:
   extends: .docker
   stage: lint
   script:
-  - docker build --target backend-check $BUILD_ARGS .
+  - sh ci/lint-test.sh backend
 
 build-image:
   extends: .docker
   stage: build
   script:
-  - docker build $BUILD_ARGS --build-arg APP_VERSION="${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}" -t "ltkb-toolbox:${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}" .
+  - sh ci/build-image.sh "${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}"
+
+# Browser tests in Chromium, Firefox and WebKit. Manual until the runner is confirmed to
+# run docker-in-docker with enough memory (about 2 GB). Start it with the play button.
+browser-tests:
+  extends: .docker
+  stage: test
+  when: manual
+  allow_failure: true
+  script:
+  - sh ci/e2e.sh
+  artifacts:
+    when: on_failure
+    paths:
+    - ci-results/
+    expire_in: 1 week

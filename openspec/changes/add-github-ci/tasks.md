@@ -9,8 +9,8 @@
 
 ## 2. GitLab CI
 
-- [ ] 2.1 Change the existing GitLab jobs to call `ci/lint-test.sh` and `ci/build-image.sh`, removing the inline `sed` line; verify the YAML parses, the stages and job names are unchanged, and the SAST and secret detection jobs are untouched
-- [ ] 2.2 Add a `when: manual` browser-test job that calls `ci/e2e.sh` and keeps `test-results` as an artifact on failure; verify the YAML parses and the job does not start in an automatic pipeline
+- [x] 2.1 Change the existing GitLab jobs to call `ci/lint-test.sh` and `ci/build-image.sh`, removing the inline `sed` line; verify the YAML parses, the stages and job names are unchanged, and the SAST and secret detection jobs are untouched
+- [x] 2.2 Add a `when: manual` browser-test job that calls `ci/e2e.sh` and keeps `test-results` as an artifact on failure; verify the YAML parses and the job does not start in an automatic pipeline
 
 ## 3. GitHub Actions
 
