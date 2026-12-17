@@ -2,11 +2,11 @@
 
 ## 1. Containerized development
 
-- [ ] 1.1 Pin Node, Python and the Playwright image in one versions file read by the compose files and the production `Dockerfile`, and verify `docker compose -f compose.dev.yaml config` shows the pinned values
-- [ ] 1.2 Check that the repo's drive is in Docker Desktop's file-sharing list, write the dev images in `docker/dev/` (non-root user, pinned bases), and verify `node --version` and `python --version` in them match the pins
-- [ ] 1.3 Write `compose.dev.yaml` with `backend`, `frontend` and `workspace` services, source bind-mounted, `node_modules` and the Python virtual environment in named volumes, and data mounted read-only, and verify `docker compose -f compose.dev.yaml up` starts all three
-- [ ] 1.4 Add the `e2e` profile on the Playwright image with a larger shared-memory setting, and verify `docker compose -f compose.dev.yaml --profile e2e run --rm e2e npx playwright --version` runs
-- [ ] 1.5 Add `.devcontainer/devcontainer.json` attached to the `workspace` service with Python, ESLint and Prettier extensions, and verify VS Code opens the repo in it and a terminal there runs `git status`
+- [x] 1.1 Pin Node, Python and the Playwright image in one versions file read by the compose files and the production `Dockerfile`, and verify `docker compose -f compose.dev.yaml config` shows the pinned values
+- [x] 1.2 Check that the repo's drive is in Docker Desktop's file-sharing list, write the dev images in `docker/dev/` (non-root user, pinned bases), and verify `node --version` and `python --version` in them match the pins
+- [x] 1.3 Write `compose.dev.yaml` with `backend`, `frontend` and `workspace` services, source bind-mounted, `node_modules` and the Python virtual environment in named volumes, and data mounted read-only, and verify `docker compose -f compose.dev.yaml up` starts all three
+- [x] 1.4 Add the `e2e` profile on the Playwright image with a larger shared-memory setting, and verify `docker compose -f compose.dev.yaml --profile e2e run --rm e2e npx playwright --version` runs
+- [x] 1.5 Add `.devcontainer/devcontainer.json` attached to the `workspace` service with Python, ESLint and Prettier extensions, and verify VS Code opens the repo in it and a terminal there runs `git status`
 
 ## 2. Repository scaffold
 

@@ -1,0 +1,21 @@
+# Dependencies and build output
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+coverage/
+playwright-report/
+test-results/
+
+# Local overrides and secrets (the committed .env holds tool versions only)
+.env.local
+*.local
+
+# Editors and OS
+.idea/
+.DS_Store
+Thumbs.db

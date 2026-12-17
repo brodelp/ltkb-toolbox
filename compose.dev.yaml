@@ -1,0 +1,75 @@
+# Containerized development stack. Run: docker compose -f compose.dev.yaml up
+# Tool versions are pinned in .env.
+name: ltkb-dev
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: docker/dev/backend.Dockerfile
+      args:
+        PYTHON_VERSION: ${PYTHON_VERSION}
+        UV_VERSION: ${UV_VERSION}
+    command: ["sh", "/workspace/docker/dev/backend-entrypoint.sh"]
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/workspace
+      - ./data:/workspace/data:ro
+      - backend-venv:/workspace/backend/.venv
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/dev/frontend.Dockerfile
+      args:
+        NODE_VERSION: ${NODE_VERSION}
+    command: ["sh", "/workspace/docker/dev/frontend-entrypoint.sh"]
+    environment:
+      # Where the Vite dev server forwards /api requests.
+      API_PROXY_TARGET: http://backend:8000
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+    volumes:
+      - .:/workspace
+      - frontend-node-modules:/workspace/frontend/node_modules
+
+  workspace:
+    build:
+      context: .
+      dockerfile: docker/dev/workspace.Dockerfile
+      args:
+        PYTHON_VERSION: ${PYTHON_VERSION}
+        NODE_VERSION: ${NODE_VERSION}
+        UV_VERSION: ${UV_VERSION}
+    command: ["sleep", "infinity"]
+    volumes:
+      - .:/workspace
+      - ./data:/workspace/data:ro
+      - backend-venv:/workspace/backend/.venv
+      - frontend-node-modules:/workspace/frontend/node_modules
+      - e2e-node-modules:/workspace/e2e/node_modules
+
+  # Browser tests. Run with:
+  #   docker compose -f compose.dev.yaml --profile e2e run --rm e2e <command>
+  e2e:
+    profiles: ["e2e"]
+    image: mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-noble
+    working_dir: /workspace/e2e
+    # Chromium needs more shared memory than the default.
+    shm_size: "1gb"
+    init: true
+    environment:
+      BASE_URL: http://frontend:5173
+    depends_on:
+      - frontend
+    volumes:
+      - .:/workspace
+      - e2e-node-modules:/workspace/e2e/node_modules
+
+volumes:
+  backend-venv:
+  frontend-node-modules:
+  e2e-node-modules:
