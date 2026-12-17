@@ -1,93 +1,106 @@
-# ltkb-toolbox
+# LTKB Toolbox
 
+One web application made of standalone tools for the Liver Toxicity Knowledge Base (LTKB): Chem Search, DILI Score and Rule-of-Two (RO2). This repo holds the toolbox shell. It provides the tool list, navigation, page frame, data and version display, shared design and accessibility. Each tool is added as its own change.
 
+- What each tool does, and how specs are written: [`docs/spec-standard.md`](docs/spec-standard.md) and `<tool>/SPEC.md`.
+- Planned and in-flight changes: `openspec/`.
 
-## Getting started
+**Stack:** React (TypeScript) and Vite for the frontend, FastAPI for the backend, SQLite for tool data, USWDS for the design. Everything runs in Docker. You need Docker (with Compose) and nothing else. Node and Python do not need to be installed.
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+Tool versions are pinned in [`.env`](.env). The dev images, the production image and CI all read it.
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+## Run for development
 
 ```
-cd existing_repo
-git remote add origin https://git.fda.gov/FDA/nctr/DBB/ltkb-toolbox.git
-git branch -M main
-git push -uf origin main
+docker compose -f compose.dev.yaml up -d
 ```
 
-## Integrate with your tools
+- Frontend with hot reload: <http://localhost:5173>
+- Backend: <http://localhost:8000> (the frontend forwards `/api` to it)
 
-* [Set up project integrations](https://git.fda.gov/FDA/nctr/DBB/ltkb-toolbox/-/settings/integrations)
+The first start installs dependencies into Docker volumes, so it takes a minute. Stop with `docker compose -f compose.dev.yaml down`.
 
-## Collaborate with your team
+### Edit in VS Code
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+Open the repo in VS Code and choose **Reopen in Container**. It attaches to the `workspace` service, which has Node, Python, `uv` and git, and starts the other two. Editing inside the container avoids the mount problem described under Troubleshooting.
 
-## Test and Deploy
+## Check your work
 
-Use the built-in continuous integration in GitLab.
+Run these from the repo root, with the dev stack running.
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+```
+# Frontend: lint, format check, unit tests
+docker compose -f compose.dev.yaml exec workspace sh -c "cd frontend && npm run lint && npm test"
 
-***
+# Backend: lint, format check, tests
+docker compose -f compose.dev.yaml exec workspace sh -c "cd backend && uv run ruff check . && uv run ruff format --check . && uv run pytest"
+```
 
-# Editing this README
+### Browser tests
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+These run Chromium, Firefox and WebKit in the official Playwright image, against the production serving path (FastAPI, strict content policy) with fixture tools. Edge is covered by the Chromium run.
 
-## Suggestions for a good README
+```
+docker compose -f compose.dev.yaml exec workspace sh -c "cd frontend && npm run build:e2e"
+docker compose -f compose.dev.yaml --profile e2e run --rm e2e npx playwright test
+```
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+The first run after a fresh checkout also needs the test dependencies: `docker compose -f compose.dev.yaml exec workspace sh -c "cd e2e && npm ci"`.
 
-## Name
-Choose a self-explaining name for your project.
+New tools follow the [accessibility checklist](docs/accessibility-checklist.md).
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+## Change dependencies
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+Edit `frontend/package.json` or `backend/pyproject.toml` inside the container (or with `npm install` / `uv add` in the `workspace` service), commit the lockfile, then restart so the servers pick it up:
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+```
+docker compose -f compose.dev.yaml restart frontend backend
+```
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+The servers reinstall automatically when a lockfile changes.
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+## Add a tool
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+1. Add one entry to `frontend/src/registry/index.ts`. The tool list, navigation and routes follow from it.
+2. If the tool needs a server side, add its router to `backend/app/tools.py`, its id to `backend/app/api_tools.json`, and `hasApi: true` to its registry entry. A test checks the two lists agree.
+3. Build pages from `frontend/src/layout/components.tsx`. Do not import USWDS directly. A test enforces this.
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+## Run in production
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+For a cloud VM:
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+```
+APP_VERSION=1.0.0 docker compose up -d --build
+```
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+On Windows PowerShell: `$env:APP_VERSION="1.0.0"; docker compose up -d --build`.
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+It serves the app on port 8000 (set `PORT` to change it), as a non-root user with a read-only filesystem. Check it with <http://localhost:8000/api/health>. The footer shows the version.
 
-## License
-For open source projects, say how it is licensed.
+### Replace the dataset
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+Data lives in `data/`, mounted read-only. Replace the files and `data/manifest.json`, then restart:
+
+```
+docker compose restart toolbox
+```
+
+The app reads data once at start, so a replaced dataset only shows after a restart. If a declared file is missing, the app logs which dataset it is, `/api/health` answers 503, and the tool shows a plain message in place of its page.
+
+## Continuous integration
+
+`.gitlab-ci.yml` builds the lint-and-test targets of the [`Dockerfile`](Dockerfile) and then the image. The existing SAST and secret detection jobs are unchanged. The jobs need a runner that can run Docker.
+
+## Troubleshooting
+
+**Changes are not picked up, or `node_modules` looks empty.** On Docker Desktop's VM backend, a file rename-replace made from Windows directly inside `frontend/` or `e2e/` (for example `sed -i`, or an editor that saves atomically) can detach the dependency volume from running containers. Plain edits and edits made inside the dev container are fine. To recover:
+
+```
+docker compose -f compose.dev.yaml up -d --force-recreate
+```
+
+If dependencies were installed into the Windows folder in the meantime, the stray `frontend/node_modules` or `e2e/node_modules` there can be deleted. Git ignores them.
+
+**A service says its dependency folder "is not a volume mount".** Same cause, same fix.
+
+**The repo's drive is not shared with Docker.** In Docker Desktop, open Settings, Resources, File sharing, and add the drive that holds this repo.

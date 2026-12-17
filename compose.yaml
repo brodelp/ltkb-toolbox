@@ -1,0 +1,34 @@
+# Production-style run, for a cloud VM. Run: docker compose up -d --build
+# Tool versions are pinned in .env. Set APP_VERSION to stamp the build, for example
+#   APP_VERSION=1.0.0 docker compose up -d --build
+name: ltkb-toolbox
+
+services:
+  toolbox:
+    build:
+      context: .
+      args:
+        NODE_VERSION: ${NODE_VERSION}
+        PYTHON_VERSION: ${PYTHON_VERSION}
+        UV_VERSION: ${UV_VERSION}
+        APP_VERSION: ${APP_VERSION:-dev}
+    image: ltkb-toolbox:${APP_VERSION:-dev}
+    ports:
+      - "${PORT:-8000}:8000"
+    volumes:
+      # Datasets are read-only. Replace the files and restart to update (TB-14).
+      - ./data:/data:ro
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/api/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

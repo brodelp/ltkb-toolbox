@@ -57,14 +57,14 @@
 
 ## 8. Packaging and CI (TB-15)
 
-- [ ] 8.1 Write a multi-stage `Dockerfile` (non-root user, pinned bases, version passed as a build argument) and verify the image builds and shows the version in the footer
-- [ ] 8.2 Write `compose.yaml` with one service, the data directory mounted read-only, a restart policy and a health check, and verify `docker compose up` serves the tool list
+- [x] 8.1 Write a multi-stage `Dockerfile` (non-root user, pinned bases, version passed as a build argument) and verify the image builds and shows the version in the footer
+- [x] 8.2 Write `compose.yaml` with one service, the data directory mounted read-only, a restart policy and a health check, and verify `docker compose up` serves the tool list
 - [ ] 8.3 Add `lint`, `test` and `build` stages to `.gitlab-ci.yml`, keeping the existing SAST and secret detection jobs, using the same pinned versions as development, and verify the pipeline passes on a branch
-- [ ] 8.4 Document how to run, test, build and replace the dataset in `README.md`, including the dev stack, the `e2e` profile and how to reinstall dependencies into the named volumes, and verify the documented commands run as written
+- [x] 8.4 Document how to run, test, build and replace the dataset in `README.md`, including the dev stack, the `e2e` profile and how to reinstall dependencies into the named volumes, and verify the documented commands run as written
 
 ## 9. Integration check
 
-- [ ] 9.1 From the built container, load the tool list, a fixture tool, the not-found page and `/api/health`, and verify each matches the spec scenarios in `specs/toolbox-shell/spec.md`
+- [x] 9.1 From the built container, load the tool list, a fixture tool, the not-found page and `/api/health`, and verify each matches the spec scenarios in `specs/toolbox-shell/spec.md`
 
 ## Workflow follow-up
 
