@@ -81,7 +81,7 @@ The shell is built with semantic landmarks, a skip link and visible focus (TB-10
 - `frontend`: the Vite dev server, proxying `/api` to `backend`.
 - `workspace`: one image holding both pinned toolchains, plus git. The `.devcontainer` attaches VS Code to it for editing, linting and running tests.
 
-Source is bind-mounted into all three. `node_modules` and the Python virtual environment live in named volumes shared by the services, so the slow Windows bind mount carries only source, and host files never overwrite installed dependencies. The data directory is mounted read-only, as in production (TB-14).
+Source is bind-mounted into all three. The Python virtual environment lives in a named volume at `/opt/venv`, outside the bind mount. `node_modules` lives in a named volume nested at `/workspace/frontend/node_modules`. Either way the slow Windows bind mount carries only source, and host files never overwrite installed dependencies. The data directory is mounted read-only, as in production (TB-14).
 
 Because the Windows bind mount does not deliver file-change events, the Vite dev server uses polling and uvicorn uses its polling reloader. Both are set in the dev configuration, not in production.
 
@@ -113,7 +113,7 @@ Add `lint`, `test` and `build` stages. They use the same pinned versions as deve
 ## Risks / Trade-offs
 
 - **Bind mounts from Windows are slow and silent about changes** → polling reloads and named volumes for dependencies (D9). A task checks the drive is shared with Docker Desktop.
-- **Containers created before a mounted folder exists keep a stale view of it** (seen on the VM backend: the venv volume was shadowed and the frontend lost its working directory) → create `backend/`, `frontend/` and `e2e/` in git before the first `up`, and recreate the containers with `docker compose up -d --force-recreate` if a mount looks wrong. The README documents this.
+- **The nested `node_modules` volume can detach** (seen on the Docker Desktop VM backend). A host-side rename-replace of a file directly inside `frontend/`, such as `sed -i` or an editor with atomic saves, makes running containers lose the mount, and tools then write into the Windows folder. Plain edits, touches and in-container writes do not. Mitigations: the entrypoints refuse to install when the volume is not mounted, the Python venv sits outside the bind mount, and the README says to edit through the devcontainer or recreate with `docker compose up -d --force-recreate`. Containers also keep a stale view of a mounted folder that did not exist when they started, so `backend/`, `frontend/` and `e2e/` are created in git first.
 - **A dependency change does not reach the named volume on its own** → the README documents the one reinstall command per side.
 - **Dev and production images drift apart** → both read the one versions file.
 - **Python version drift** → pin the Python and Node versions in the Dockerfile and the CI image, and use lockfiles for both.

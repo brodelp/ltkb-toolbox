@@ -16,7 +16,7 @@
         "esbenp.prettier-vscode"
       ],
       "settings": {
-        "python.defaultInterpreterPath": "/workspace/backend/.venv/bin/python",
+        "python.defaultInterpreterPath": "/opt/venv/bin/python",
         "editor.formatOnSave": true
       }
     }

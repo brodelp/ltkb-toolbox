@@ -2,6 +2,15 @@
 # Waits for the frontend to be scaffolded, installs dependencies into the named
 # volume when the lockfile changes, then runs the Vite dev server.
 set -e
+
+# The dependency folder must be its own volume. If it is not (a stale mount on
+# the Docker Desktop VM backend), installing would write into the Windows folder.
+if ! grep -q " /workspace/frontend/node_modules " /proc/self/mountinfo; then
+  echo "frontend: /workspace/frontend/node_modules is not a volume mount."
+  echo "frontend: run: docker compose -f compose.dev.yaml up -d --force-recreate"
+  exit 1
+fi
+
 cd /workspace/frontend
 
 if [ ! -f package.json ]; then

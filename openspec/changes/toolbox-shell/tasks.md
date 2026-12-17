@@ -17,12 +17,12 @@
 
 ## 3. Registry, routing and navigation (TB-01 to TB-05)
 
-- [ ] 3.1 Define the typed registry entry (name, description, route, lazy page, optional dataset declaration) and verify a unit test registers a fixture tool
-- [ ] 3.2 Generate routes from the registry and verify a test that loads `/example` directly and after a reload opens the fixture tool (TB-03)
-- [ ] 3.3 Build the tool list page with its empty state and verify tests for three tools and for no tools (TB-01)
-- [ ] 3.4 Build the navigation with a text-and-structure marker for the current tool and verify a test finds `aria-current` on it (TB-04)
-- [ ] 3.5 Build the "Page not found" page and verify `/no-such-tool` shows it inside the frame with a link to the tool list (TB-05)
-- [ ] 3.6 Add the backend tool-router list and a consistency test, and verify it fails when the frontend and backend lists differ
+- [x] 3.1 Define the typed registry entry (name, description, route, lazy page, optional dataset declaration) and verify a unit test registers a fixture tool
+- [x] 3.2 Generate routes from the registry and verify a test that loads `/example` directly and after a reload opens the fixture tool (TB-03)
+- [x] 3.3 Build the tool list page with its empty state and verify tests for three tools and for no tools (TB-01)
+- [x] 3.4 Build the navigation with a text-and-structure marker for the current tool and verify a test finds `aria-current` on it (TB-04)
+- [x] 3.5 Build the "Page not found" page and verify `/no-such-tool` shows it inside the frame with a link to the tool list (TB-05)
+- [x] 3.6 Add the backend tool-router list and a consistency test, and verify it fails when the frontend and backend lists differ
 
 ## 4. Page frame and appearance (TB-06, TB-07, TB-09)
 

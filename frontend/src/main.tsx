@@ -1,9 +1,19 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { App } from './App'
+import { createBrowserRouter, RouterProvider } from 'react-router'
+import { tools } from './registry'
+import { validateRegistry } from './registry/validate'
+import { buildRoutes } from './routes'
+
+const problems = validateRegistry(tools)
+if (problems.length > 0) {
+  throw new Error(`Invalid tool registry:\n${problems.join('\n')}`)
+}
+
+const router = createBrowserRouter(buildRoutes(tools))
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <RouterProvider router={router} />
   </StrictMode>,
 )

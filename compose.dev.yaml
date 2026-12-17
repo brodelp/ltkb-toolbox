@@ -16,7 +16,7 @@ services:
     volumes:
       - .:/workspace
       - ./data:/workspace/data:ro
-      - backend-venv:/workspace/backend/.venv
+      - backend-venv:/opt/venv
 
   frontend:
     build:
@@ -48,7 +48,7 @@ services:
     volumes:
       - .:/workspace
       - ./data:/workspace/data:ro
-      - backend-venv:/workspace/backend/.venv
+      - backend-venv:/opt/venv
       - frontend-node-modules:/workspace/frontend/node_modules
       - e2e-node-modules:/workspace/e2e/node_modules
 

@@ -19,12 +19,12 @@ RUN apt-get update \
     && pip install --no-cache-dir "uv==${UV_VERSION}"
 
 RUN useradd --create-home --uid 1000 dev \
-    && mkdir -p /workspace/backend/.venv /workspace/frontend/node_modules /workspace/e2e/node_modules \
-    && chown -R dev:dev /workspace \
+    && mkdir -p /opt/venv /workspace/frontend/node_modules /workspace/e2e/node_modules \
+    && chown -R dev:dev /workspace /opt/venv \
     && git config --system --add safe.directory /workspace
 
 USER dev
 WORKDIR /workspace
-ENV UV_PROJECT_ENVIRONMENT=/workspace/backend/.venv \
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
     UV_LINK_MODE=copy \
     PYTHONUNBUFFERED=1
