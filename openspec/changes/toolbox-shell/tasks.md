@@ -34,13 +34,13 @@
 
 ## 5. Data manifest, metadata and failure handling (TB-08, TB-12, TB-14, TB-16, TB-17)
 
-- [ ] 5.1 Define the dataset manifest format and the data directory, and verify a sample manifest loads at startup
-- [ ] 5.2 Expose `GET /api/meta` (data source, dataset date, app version) and verify a backend test with a fixture manifest
-- [ ] 5.3 Show source, date and version in the frame for a tool with a dataset, and version only for one without, and verify both in a frontend test (TB-08)
-- [ ] 5.4 Fail loudly on a missing or malformed manifest, report failure at `/api/health` naming the dataset, and verify backend tests for both cases (TB-16, TB-17)
-- [ ] 5.5 Show the data-load error message inside the frame and verify it exposes no file path or stack trace (TB-17)
-- [ ] 5.6 Open data read-only and refuse non-GET requests to the app, and verify a test that a POST is rejected (TB-12, TB-14)
-- [ ] 5.7 Verify that replacing the fixture dataset and restarting changes the shown date, and that it does not change without a restart (TB-14)
+- [x] 5.1 Define the dataset manifest format and the data directory, and verify a sample manifest loads at startup
+- [x] 5.2 Expose `GET /api/meta` (data source, dataset date, app version) and verify a backend test with a fixture manifest
+- [x] 5.3 Show source, date and version in the frame for a tool with a dataset, and version only for one without, and verify both in a frontend test (TB-08)
+- [x] 5.4 Fail loudly on a missing or malformed manifest, report failure at `/api/health` naming the dataset, and verify backend tests for both cases (TB-16, TB-17)
+- [x] 5.5 Show the data-load error message inside the frame and verify it exposes no file path or stack trace (TB-17)
+- [x] 5.6 Open SQLite data read-only and ensure no route accepts a state-changing method, and verify tests that POST, PUT, PATCH and DELETE are refused on every shipped route and that a write to a read-only database fails (TB-12, TB-14). A tool may still use POST for a read-only query, such as a structure search, by adding its own route
+- [x] 5.7 Verify that replacing the fixture dataset and restarting changes the shown date, and that it does not change without a restart (TB-14)
 
 ## 6. Serving, security headers and no third-party calls (TB-11, TB-13, TB-15)
 

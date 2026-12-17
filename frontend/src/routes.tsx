@@ -15,7 +15,7 @@ export function buildRoutes(tools: readonly ToolEntry[]): RouteObject[] {
         { index: true, element: <ToolList tools={tools} /> },
         ...tools.map((tool): RouteObject => ({
           path: `${tool.route.slice(1)}/*`,
-          handle: { title: tool.name },
+          handle: { title: tool.name, tool },
           lazy: async () => ({ Component: (await tool.page()).default }),
         })),
         {

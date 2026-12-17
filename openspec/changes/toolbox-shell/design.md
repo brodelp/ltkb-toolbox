@@ -45,7 +45,7 @@ A tool that needs a server adds one FastAPI router under `/api/<tool>`, mounted 
 
 A dataset is declared in one manifest file in the data directory (source name, date, file names). The backend reads it at startup, checks the files exist, and exposes it at `/api/meta` with the app version. The frame reads `/api/meta` to render TB-08. Client-only tools such as RO2 do not need a server call for their own data, but they still declare it so the frame can show its source and date.
 
-The data directory is mounted read-only. Replacing the data and restarting is the only update path (TB-14). A missing or malformed manifest fails startup loudly and makes `/api/health` report failure (TB-16, TB-17).
+The data directory is mounted read-only. Replacing the data and restarting is the only update path (TB-14). A missing or malformed manifest, or a declared file that is missing, logs an error that names the dataset and makes `/api/health` answer 503 with the dataset ids. The app keeps serving so the page can show a plain-words message instead of a blank screen (TB-16, TB-17).
 
 *Alternative:* hard-code source and date in the frontend. That lets the displayed date drift from the real data.
 
