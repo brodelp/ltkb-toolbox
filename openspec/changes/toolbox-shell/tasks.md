@@ -10,10 +10,10 @@
 
 ## 2. Repository scaffold
 
-- [ ] 2.1 Create `frontend/` (Vite, React, TypeScript) inside the dev stack and verify `npm run build` produces a `dist/` folder
-- [ ] 2.2 Create `backend/` (FastAPI, dependencies pinned with a lockfile) and verify the app starts in the dev stack and `GET /api/health` answers
-- [ ] 2.3 Add lint and format configuration for both sides and verify `npm run lint` and the backend linter pass on the scaffold, run from the `workspace` service
-- [ ] 2.4 Configure Vite and uvicorn to poll for changes in development only, and verify that editing a React file and a Python file each reloads in the dev stack, and that `/api/health` is reachable through the frontend proxy
+- [x] 2.1 Create `frontend/` (Vite, React, TypeScript) inside the dev stack and verify `npm run build` produces a `dist/` folder
+- [x] 2.2 Create `backend/` (FastAPI, dependencies pinned with a lockfile) and verify the app starts in the dev stack and `GET /api/health` answers
+- [x] 2.3 Add lint and format configuration for both sides and verify `npm run lint` and the backend linter pass on the scaffold, run from the `workspace` service
+- [x] 2.4 Configure Vite and uvicorn to poll for changes in development only, and verify that editing a React file and a Python file each reloads in the dev stack, and that `/api/health` is reachable through the frontend proxy
 
 ## 3. Registry, routing and navigation (TB-01 to TB-05)
 

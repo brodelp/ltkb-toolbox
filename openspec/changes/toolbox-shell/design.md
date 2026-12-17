@@ -113,6 +113,7 @@ Add `lint`, `test` and `build` stages. They use the same pinned versions as deve
 ## Risks / Trade-offs
 
 - **Bind mounts from Windows are slow and silent about changes** → polling reloads and named volumes for dependencies (D9). A task checks the drive is shared with Docker Desktop.
+- **Containers created before a mounted folder exists keep a stale view of it** (seen on the VM backend: the venv volume was shadowed and the frontend lost its working directory) → create `backend/`, `frontend/` and `e2e/` in git before the first `up`, and recreate the containers with `docker compose up -d --force-recreate` if a mount looks wrong. The README documents this.
 - **A dependency change does not reach the named volume on its own** → the README documents the one reinstall command per side.
 - **Dev and production images drift apart** → both read the one versions file.
 - **Python version drift** → pin the Python and Node versions in the Dockerfile and the CI image, and use lockfiles for both.
