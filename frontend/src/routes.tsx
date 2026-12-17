@@ -15,9 +15,14 @@ export function buildRoutes(tools: readonly ToolEntry[]): RouteObject[] {
         { index: true, element: <ToolList tools={tools} /> },
         ...tools.map((tool): RouteObject => ({
           path: `${tool.route.slice(1)}/*`,
+          handle: { title: tool.name },
           lazy: async () => ({ Component: (await tool.page()).default }),
         })),
-        { path: '*', element: <NotFound /> },
+        {
+          path: '*',
+          element: <NotFound />,
+          handle: { title: 'Page not found' },
+        },
       ],
     },
   ]

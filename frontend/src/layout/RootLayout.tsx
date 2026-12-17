@@ -1,27 +1,28 @@
-import { NavLink, Outlet } from 'react-router'
+import { Outlet, useMatches } from 'react-router'
+import { site } from '../config/site'
 import type { ToolEntry } from '../registry/types'
+import { Footer } from './Footer'
+import { Header } from './Header'
+import { SkipLink } from './SkipLink'
+import './theme'
 
-/** Page structure shared by every route. The page frame is added in a later task. */
+/** The page frame shared by every route (TB-06, TB-07, TB-09). */
 export function RootLayout({ tools }: { tools: readonly ToolEntry[] }) {
+  // The deepest route that names itself decides the tab title.
+  const matches = useMatches() as { handle?: { title?: string } }[]
+  const pageTitle = [...matches].reverse().find((m) => m.handle?.title)
+    ?.handle?.title
+  const title = pageTitle ? `${pageTitle} | ${site.name}` : site.name
+
   return (
     <>
-      <nav aria-label="Tools">
-        <ul>
-          <li>
-            <NavLink to="/" end>
-              Tool list
-            </NavLink>
-          </li>
-          {tools.map((tool) => (
-            <li key={tool.id}>
-              <NavLink to={tool.route}>{tool.name}</NavLink>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      <main id="main-content">
+      <title>{title}</title>
+      <SkipLink />
+      <Header tools={tools} />
+      <main id="main-content" className="grid-container padding-y-4">
         <Outlet />
       </main>
+      <Footer />
     </>
   )
 }

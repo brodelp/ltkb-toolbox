@@ -26,11 +26,11 @@
 
 ## 4. Page frame and appearance (TB-06, TB-07, TB-09)
 
-- [ ] 4.1 Install USWDS, bundle its fonts, icons and assets locally, and verify the built app references no external origin
-- [ ] 4.2 Build shared layout components (header, footer, page body, skip link) wrapping USWDS, and verify a tool page uses only these and no direct USWDS import
-- [ ] 4.3 Add the branding, copyright text and HHS Vulnerability Disclosure Policy link as clearly marked placeholders, and verify a test finds the link on the tool list, a tool route and the not-found page (TB-07)
-- [ ] 4.4 Set the document title from the current tool and verify tests for the root and a tool route (TB-06)
-- [ ] 4.5 Record the real branding assets and footer wording as an open item for the owner, and verify it is listed in the change's follow-up notes
+- [x] 4.1 Install USWDS, bundle its fonts, icons and assets locally, and verify the built app references no external origin
+- [x] 4.2 Build shared layout components (header, footer, page body, skip link) wrapping USWDS, and verify a tool page uses only these and no direct USWDS import
+- [x] 4.3 Add the branding, copyright text and HHS Vulnerability Disclosure Policy link as clearly marked placeholders, and verify a test finds the link on the tool list, a tool route and the not-found page (TB-07)
+- [x] 4.4 Set the document title from the current tool and verify tests for the root and a tool route (TB-06)
+- [x] 4.5 Record the real branding assets and footer wording as an open item for the owner, and verify it is listed in the change's follow-up notes
 
 ## 5. Data manifest, metadata and failure handling (TB-08, TB-12, TB-14, TB-16, TB-17)
 
@@ -68,4 +68,5 @@
 
 ## Workflow follow-up
 
+- Open item for the owner: supply the real institutional branding assets, organisation name and copyright holder. The shell shows marked placeholders from `frontend/src/config/site.ts` until then.
 - Archive this change after review, then start the tool changes (`add-ro2`, `add-dili-score`, `add-chem-search`), each adding one registry entry.
