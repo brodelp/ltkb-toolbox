@@ -9,13 +9,16 @@
 # Targets:
 #   frontend-check  lint and unit-test the frontend
 #   backend-check   lint and test the backend
-#   (default)       the runnable app
+#   production      the runnable app (the default: it is the last stage)
+#   e2e-app         the runnable app with the fixture data in /data, for browser tests
+#   e2e-tests       the Playwright image with the browser tests installed
 #
-# For integration tests, build the app with fixture tools:
-#   docker build --build-arg VITE_MODE=e2e -t ltkb-toolbox:fixtures ...
+# The browser tests need the app built with fixture tools: --build-arg VITE_MODE=e2e.
+# ci/e2e.sh does all of this.
 ARG NODE_VERSION
 ARG PYTHON_VERSION
 ARG UV_VERSION
+ARG PLAYWRIGHT_VERSION
 
 # ---------- frontend ----------
 FROM node:${NODE_VERSION}-slim AS frontend-deps
@@ -69,3 +72,20 @@ ENV PATH="/opt/venv/bin:${PATH}" \
 USER app
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+
+# ---------- browser tests ----------
+# The app with fixture data baked in, so no bind mounts are needed (CI runners that use
+# docker-in-docker cannot bind-mount files from the job).
+FROM runtime AS e2e-app
+COPY e2e/data /data
+
+# Playwright and its browsers, with the tests copied in.
+FROM mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-noble AS e2e-tests
+WORKDIR /e2e
+COPY e2e/package.json e2e/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY e2e/ ./
+
+# ---------- default ----------
+# Docker builds the last stage when no --target is given. Keep this one last.
+FROM runtime AS production

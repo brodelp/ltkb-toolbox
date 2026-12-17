@@ -2,10 +2,10 @@
 
 ## 1. Shared CI scripts
 
-- [ ] 1.1 Add `ci/env.sh`, which turns `.env` into `--build-arg` flags, and `ci/lint-test.sh` and `ci/build-image.sh <version>`; verify each runs from the repo root and builds `frontend-check`, `backend-check` and the image with the pinned versions
-- [ ] 1.2 Add the `e2e-app` and `e2e-tests` Dockerfile targets (D2); verify `docker build --target e2e-app` and `--target e2e-tests` succeed with the `.env` build args and that the default target is unchanged
-- [ ] 1.3 Add `ci/e2e.sh` (D2, D5) and verify it runs all 78 browser tests against the container with no bind mounts, prints app logs and exits non-zero when a test fails (temporarily break one assertion), and removes its containers and network afterwards
-- [ ] 1.4 Add a check that `PLAYWRIGHT_VERSION` in `.env` equals the `@playwright/test` version in `e2e/package.json`, run by `ci/e2e.sh`; verify it fails with a clear message when they differ
+- [x] 1.1 Add `ci/env.sh`, which turns `.env` into `--build-arg` flags, and `ci/lint-test.sh` and `ci/build-image.sh <version>`; verify each runs from the repo root and builds `frontend-check`, `backend-check` and the image with the pinned versions
+- [x] 1.2 Add the `e2e-app` and `e2e-tests` Dockerfile targets (D2); verify `docker build --target e2e-app` and `--target e2e-tests` succeed with the `.env` build args and that the default target is unchanged
+- [x] 1.3 Add `ci/e2e.sh` (D2, D5) and verify it runs all 78 browser tests against the container with no bind mounts, prints app logs and exits non-zero when a test fails (temporarily break one assertion), and removes its containers and network afterwards
+- [x] 1.4 Add a check that `PLAYWRIGHT_VERSION` in `.env` equals the `@playwright/test` version in `e2e/package.json`, run by `ci/e2e.sh`; verify it fails with a clear message when they differ
 
 ## 2. GitLab CI
 

@@ -1,6 +1,7 @@
 .git
 .gitlab-ci.yml
 .devcontainer
+.github
 .env
 **/node_modules
 **/.venv
@@ -11,7 +12,6 @@
 **/playwright-report
 **/.pytest_cache
 **/.ruff_cache
-e2e
 docker
 openspec
 docs
@@ -19,3 +19,4 @@ chem-search
 dili-score
 ro2
 *.md
+**/ci-results
