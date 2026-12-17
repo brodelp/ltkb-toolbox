@@ -85,7 +85,7 @@ Source is bind-mounted into all three. The Python virtual environment lives in a
 
 Because the Windows bind mount does not deliver file-change events, the Vite dev server uses polling and uvicorn uses its polling reloader. Both are set in the dev configuration, not in production.
 
-Browser tests run in the official Playwright image under a Compose profile named `e2e`, started with `docker compose -f compose.dev.yaml --profile e2e run --rm e2e`. The image runs with a larger shared-memory setting so Chromium does not crash.
+Browser tests run in the official Playwright image under a Compose profile named `e2e`, started with `docker compose -f compose.dev.yaml --profile e2e run --rm e2e`. The image runs with a larger shared-memory setting so Chromium does not crash. Tests run against a `built` service in the same profile: the production serving path (FastAPI, strict content policy) with a frontend built using `npm run build:e2e`, which adds fixture tools, and fixture data from `e2e/data`. Fixture tools are not in production builds.
 
 One versions file pins Node, Python and the Playwright image. The dev images, the production `Dockerfile` and CI all read it, so they do not drift apart.
 

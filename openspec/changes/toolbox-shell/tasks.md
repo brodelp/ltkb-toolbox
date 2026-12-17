@@ -44,10 +44,10 @@
 
 ## 6. Serving, security headers and no third-party calls (TB-11, TB-13, TB-15)
 
-- [ ] 6.1 Serve the built frontend from FastAPI with a fallback to `index.html` for non-API paths, and verify a request for `/example` returns the app
-- [ ] 6.2 Add a Content-Security-Policy limited to the app's own origin and verify USWDS works under it with no console errors
-- [ ] 6.3 Add a Playwright test that records requests on each page and asserts all are same-origin (TB-13)
-- [ ] 6.4 Run the Playwright suite through the `e2e` profile in Chromium, Firefox and WebKit and verify it passes, with Edge covered by the Chromium run (TB-11)
+- [x] 6.1 Serve the built frontend from FastAPI with a fallback to `index.html` for non-API paths, and verify a request for `/example` returns the app
+- [x] 6.2 Add a Content-Security-Policy limited to the app's own origin and verify USWDS works under it with no console errors
+- [x] 6.3 Add a Playwright test that records requests on each page and asserts all are same-origin (TB-13)
+- [x] 6.4 Run the Playwright suite through the `e2e` profile in Chromium, Firefox and WebKit and verify it passes, with Edge covered by the Chromium run (TB-11)
 
 ## 7. Accessibility (TB-10)
 

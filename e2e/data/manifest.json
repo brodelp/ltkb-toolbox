@@ -1,0 +1,5 @@
+{
+  "datasets": [
+    { "id": "ltkb", "source": "LTKB (test fixture)", "date": "2026-01-15", "files": ["ltkb.txt"] }
+  ]
+}

@@ -1,3 +1,4 @@
+import { e2eTools } from './e2e-fixtures'
 import type { ToolEntry } from './types'
 
 /**
@@ -14,4 +15,5 @@ import type { ToolEntry } from './types'
  * A tool with a server router also sets `hasApi: true` and is listed in
  * `backend/app/api_tools.json`. A test checks the two agree.
  */
-export const tools: readonly ToolEntry[] = []
+// Fixture tools are included only in `--mode e2e` builds, for browser tests.
+export const tools: readonly ToolEntry[] = import.meta.env.MODE === 'e2e' ? e2eTools : []

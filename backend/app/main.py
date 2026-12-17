@@ -5,7 +5,9 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
 from app.data import DataState, load_data_state
+from app.security import add_security_headers
 from app.settings import Settings
+from app.static import mount_static
 from app.tools import mount_tool_routers
 
 
@@ -53,6 +55,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
 
     mount_tool_routers(app)
+    add_security_headers(app)
+    # Registered last so it never shadows an API route.
+    if settings.static_dir is not None:
+        mount_static(app, settings.static_dir)
     return app
 
 
