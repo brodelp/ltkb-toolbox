@@ -19,7 +19,7 @@
 
 ## 4. Integration
 
-- [ ] 4.1 Run all three `ci/*.sh` scripts locally from a clean checkout of the branch and verify they pass
+- [x] 4.1 Run all three `ci/*.sh` scripts locally from a clean checkout of the branch and verify they pass
 - [ ] 4.2 With the user's approval to push, run the pipeline on a branch in GitLab and the workflow on the mirror in GitHub; verify lint, test and build pass on both, confirm the existing `lint`, `test` and `build` jobs from `toolbox-shell` pass in the same run, and record whether the FDA runner can run the manual browser-test job
 
 ## Workflow follow-up
