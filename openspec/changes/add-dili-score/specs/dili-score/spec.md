@@ -106,6 +106,21 @@ Submit SHALL stay disabled while daily dose is empty, not a finite number or ≤
 - **WHEN** a user enters daily dose `100`, logP `3` and selects `Yes`
 - **THEN** Submit is enabled
 
+### Requirement: DS-23 (Must) What blocks Submit is announced
+While Submit is disabled, the page SHALL show next to Submit one summary naming each field that is not valid, with its status text. Changes to the summary SHALL be announced to assistive technology without moving focus. When every field is valid, the summary SHALL be empty.
+
+#### Scenario: Summary on load
+- **WHEN** a user opens `/dili-score`
+- **THEN** the summary reads "Not ready to calculate. Daily Dose (mg/day): Required. Lipophilicity (i.e. logP): Required. Reactive Metabolite Formation: Required."
+
+#### Scenario: Invalid value announced
+- **WHEN** a screen reader user types `-5` into Daily Dose, with the other fields empty
+- **THEN** the summary changes to "Not ready to calculate. Daily Dose (mg/day): Enter a number greater than 0. Lipophilicity (i.e. logP): Required. Reactive Metabolite Formation: Required." and the change is announced while focus stays in Daily Dose
+
+#### Scenario: Summary empties when the form is ready
+- **WHEN** a user enters daily dose `100`, logP `3` and selects `Yes`
+- **THEN** the summary is empty and Submit is enabled
+
 ### Requirement: DS-09 (Must) Daily dose judged on the parsed number
 The tool SHALL decide daily dose validity on the parsed number, not on the text.
 

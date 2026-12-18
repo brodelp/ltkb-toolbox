@@ -7,7 +7,7 @@ import type { FormEvent, ReactNode } from 'react'
 export type FieldStatus = 'empty' | 'valid' | 'invalid'
 
 /** Classes and attributes for a field in the given state. */
-function fieldState(id: string, status: FieldStatus) {
+function fieldState(id: string, status: FieldStatus, required: boolean) {
   const invalid = status === 'invalid'
   return {
     groupClass: invalid
@@ -18,6 +18,7 @@ function fieldState(id: string, status: FieldStatus) {
       id,
       'aria-describedby': `${id}-status`,
       'aria-invalid': invalid ? true : undefined,
+      'aria-required': required ? true : undefined,
     },
   }
 }
@@ -46,6 +47,7 @@ export function TextField({
   value,
   onChange,
   inputMode = 'text',
+  required = false,
   status,
   message,
 }: {
@@ -54,10 +56,12 @@ export function TextField({
   value: string
   onChange: (value: string) => void
   inputMode?: 'decimal' | 'text'
+  /** Marks the field as required for assistive technology. */
+  required?: boolean
   status: FieldStatus
   message: string
 }) {
-  const state = fieldState(id, status)
+  const state = fieldState(id, status, required)
   return (
     <div className={state.groupClass}>
       <label className="usa-label" htmlFor={id}>
@@ -86,6 +90,7 @@ export function SelectField({
   onChange,
   placeholder,
   options,
+  required = false,
   status,
   message,
 }: {
@@ -95,10 +100,12 @@ export function SelectField({
   onChange: (value: string) => void
   placeholder: string
   options: readonly { value: string; label: string }[]
+  /** Marks the field as required for assistive technology. */
+  required?: boolean
   status: FieldStatus
   message: string
 }) {
-  const state = fieldState(id, status)
+  const state = fieldState(id, status, required)
   return (
     <div className={state.groupClass}>
       <label className="usa-label" htmlFor={id}>

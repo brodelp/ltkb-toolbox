@@ -30,8 +30,23 @@ function fieldMessage(field: ParsedField): {
   return { status: 'invalid', message: field.reason }
 }
 
+const DOSE_LABEL = 'Daily Dose (mg/day)'
+const LOGP_LABEL = 'Lipophilicity (i.e. logP)'
+const RMF_LABEL = 'Reactive Metabolite Formation'
+
 /**
- * DILI Score calculator (DS-01 to DS-22). Everything lives in this
+ * What still blocks Submit (DS-23): each field that is not valid, with its
+ * status text. Empty when the form is ready.
+ */
+function blockers(fields: [string, ParsedField][]): string {
+  const problems = fields
+    .filter(([, field]) => field.status !== 'valid')
+    .map(([label, field]) => `${label}: ${fieldMessage(field).message}.`)
+  return problems.length ? `Not ready to calculate. ${problems.join(' ')}` : ''
+}
+
+/**
+ * DILI Score calculator (DS-01 to DS-23). Everything lives in this
  * component's state: nothing is stored, sent or put in the address (DS-18).
  */
 export default function DiliScorePage() {
@@ -42,7 +57,16 @@ export default function DiliScorePage() {
 
   const dose = parseDailyDose(doseText)
   const logP = parseLogP(logPText)
+  const rmfField: ParsedField =
+    rmf === ''
+      ? { status: 'empty' }
+      : { status: 'valid', value: rmf === 'Yes' ? 1 : 0 }
   const valid = dose.status === 'valid' && logP.status === 'valid' && rmf !== ''
+  const summary = blockers([
+    [DOSE_LABEL, dose],
+    [LOGP_LABEL, logP],
+    [RMF_LABEL, rmfField],
+  ])
 
   // Any edit clears a shown result (DS-12).
   function edit(set: (value: string) => void) {
@@ -69,32 +93,36 @@ export default function DiliScorePage() {
       <Form onSubmit={submit} aria-label="DILI Score calculator">
         <TextField
           id="dili-dose"
-          label="Daily Dose (mg/day)"
+          label={DOSE_LABEL}
           inputMode="decimal"
+          required
           value={doseText}
           onChange={edit(setDoseText)}
           {...fieldMessage(dose)}
         />
+        {/* No decimal keypad: touch keypads lack the minus key, and logP can be negative (D3). */}
         <TextField
           id="dili-logp"
-          label="Lipophilicity (i.e. logP)"
-          inputMode="decimal"
+          label={LOGP_LABEL}
+          required
           value={logPText}
           onChange={edit(setLogPText)}
           {...fieldMessage(logP)}
         />
         <SelectField
           id="dili-rmf"
-          label="Reactive Metabolite Formation"
+          label={RMF_LABEL}
           placeholder="Select an option"
           options={RMF_OPTIONS}
+          required
           value={rmf}
           onChange={edit(setRmf)}
-          {...(rmf === ''
-            ? { status: 'empty' as const, message: 'Required' }
-            : { status: 'valid' as const, message: 'Valid' })}
+          {...fieldMessage(rmfField)}
         />
         <SubmitButton disabled={!valid}>Submit</SubmitButton>
+        <p role="status" id="dili-blockers">
+          {summary}
+        </p>
       </Form>
 
       <p role="status">DILIscore: {result ?? PENDING}</p>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { tools } from './index'
+import { productionTools, tools } from './index'
 import type { ToolEntry } from './types'
 import { compareApiToolIds, validateRegistry } from './validate'
 
@@ -35,6 +35,13 @@ describe('registry entries', () => {
 
   it('the shipped registry is valid', () => {
     expect(validateRegistry(tools)).toEqual([])
+  })
+
+  // Fixture tools, including a deliberately broken one, must never reach a
+  // production build. Outside `--mode e2e` the registry is the production list.
+  it('ships exactly the production tools, with no fixtures', () => {
+    expect(productionTools.map((t) => t.id)).toEqual(['dili-score'])
+    expect(tools).toEqual(productionTools)
   })
 })
 

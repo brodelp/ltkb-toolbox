@@ -29,6 +29,14 @@ All of this work belongs to the DILI Score tool and ships on its own. Commands r
 
 - [x] 5.1 Run `ci/lint-test.sh`, `ci/e2e.sh` and `ci/build-image.sh`, start the built image, and open `/dili-score`; verify all pass, the production page works end to end with `100/3/Yes` showing `6.31 (high risk)`, and the browser console shows no Content-Security-Policy errors
 
+## 6. Code review fixes
+
+- [x] 6.1 Drop `inputMode="decimal"` from the logP field so touch keyboards keep the minus key (design D3); verify the browser tests still pass and the logP input has no `inputmode="decimal"`
+- [x] 6.2 Add the DS-23 summary after Submit (design D4): one `role="status"` region reading "Not ready to calculate." and each field that is not valid with its status text, empty once the form is valid; add DS-23 to `dili-score/SPEC.md`; verify with browser tests for the load, invalid-dose and ready states and the accessibility checks
+- [x] 6.3 Add a `required` prop to `TextField` and `SelectField` that sets `aria-required`, use it on all three fields, and reuse the page's status helper for the reactive-metabolite field; verify with component tests and the browser tests
+- [x] 6.4 Add a registry unit test that the production tool list is exactly DILI Score, so fixture tools cannot reach a production build; verify it passes, and that it fails if the fixtures are added to the production list
+- [x] 6.5 Update the two README passages that say the browser-test build holds only fixture tools; verify the wording matches `registry/index.ts`
+
 ## Workflow follow-up
 
 - Record the accessibility checklist result from 4.3 here.

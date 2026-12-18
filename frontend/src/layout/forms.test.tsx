@@ -258,6 +258,41 @@ describe('Form', () => {
   })
 })
 
+describe('required fields', () => {
+  it('are not marked required unless asked', () => {
+    expect(renderText('empty', 'Required')).not.toHaveAttribute('aria-required')
+  })
+
+  it('mark a text field and a select as required for assistive technology', () => {
+    render(
+      <>
+        <TextField
+          id="dose"
+          label="Dose"
+          value=""
+          onChange={() => {}}
+          required
+          status="empty"
+          message="Required"
+        />
+        <SelectField
+          id="kind"
+          label="Kind"
+          value=""
+          onChange={() => {}}
+          placeholder="Select an option"
+          options={options}
+          required
+          status="empty"
+          message="Required"
+        />
+      </>,
+    )
+    expect(screen.getByRole('textbox', { name: 'Dose' })).toBeRequired()
+    expect(screen.getByRole('combobox', { name: 'Kind' })).toBeRequired()
+  })
+})
+
 describe('ExternalLink', () => {
   it('opens in a new tab and says so', () => {
     render(<ExternalLink href="https://example.org/">Source</ExternalLink>)

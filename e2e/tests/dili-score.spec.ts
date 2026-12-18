@@ -97,6 +97,36 @@ test('DS-07 DS-16 logP that is not a finite number is invalid with a reason', as
   await expect(logP(page)).toHaveAccessibleDescription('Required')
 })
 
+test('DS-23 a single announced summary says what blocks Submit, and empties when ready', async ({
+  page,
+}) => {
+  const summary = page.locator('#dili-blockers')
+  await expect(summary).toHaveAttribute('role', 'status')
+  await expect(summary).toHaveText(
+    'Not ready to calculate. Daily Dose (mg/day): Required. Lipophilicity (i.e. logP): Required. Reactive Metabolite Formation: Required.',
+  )
+  await dose(page).fill('-5')
+  await expect(summary).toHaveText(
+    'Not ready to calculate. Daily Dose (mg/day): Enter a number greater than 0. Lipophilicity (i.e. logP): Required. Reactive Metabolite Formation: Required.',
+  )
+  await expect(dose(page)).toBeFocused()
+  await fill(page, { dose: '100', logP: '3', rmf: 'Yes' })
+  await expect(summary).toHaveText('')
+  await expect(submit(page)).toBeEnabled()
+})
+
+test('D3 DS-07 every field is required, and logP keeps a keyboard with a minus key', async ({
+  page,
+}) => {
+  for (const field of [dose(page), logP(page), rmf(page)]) {
+    await expect(field).toHaveAttribute('aria-required', 'true')
+  }
+  await expect(dose(page)).toHaveAttribute('inputmode', 'decimal')
+  await expect(logP(page)).not.toHaveAttribute('inputmode', 'decimal')
+  await fill(page, { dose: '100', logP: '-2.5', rmf: 'No' })
+  await expect(logP(page)).toHaveAccessibleDescription('Valid')
+})
+
 test('AC6 DS-12 editing an input after a result returns it to pending', async ({ page }) => {
   await fill(page, { dose: '100', logP: '3', rmf: 'Yes' })
   await submit(page).click()

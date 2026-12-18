@@ -45,7 +45,7 @@ The page validates first and enables Submit only for valid input (DS-08). So a t
 
 ### D3. Numeric fields are text inputs with a strict decimal parse
 
-The dose and logP fields use `type="text"` with `inputMode="decimal"`, not `type="number"`:
+The dose and logP fields use `type="text"`, not `type="number"`. Dose also sets `inputMode="decimal"`, so touch devices offer a number keypad. logP does not: the iOS and most Android decimal keypads have no minus key, and logP can be negative, so logP keeps the full keyboard. Reasons for text inputs:
 
 - A text input does not change on the mouse wheel, so DS-14 needs no event handling.
 - The page sees the raw text. `type="number"` reports `""` for both an empty field and an unparsable one, so it cannot tell "empty" from "invalid" for DS-07 without reading `validity.badInput`, which browsers implement unevenly.
@@ -62,9 +62,11 @@ Each of the three fields carries a status message tied to it by `aria-describedb
 - **Valid:** "Valid".
 - **Invalid:** the reason, for example "Enter a number greater than 0". The field gets `aria-invalid="true"` and the USWDS error style.
 
-The status updates as the user types. It is not a live region, so a screen reader reads it when the user reaches the field, not on every keystroke. Because each field always says what it needs, a disabled Submit never leaves the user guessing why.
+The status updates as the user types. It is not a live region, so a screen reader reads it when the user reaches the field, not on every keystroke. Each field also sets `aria-required="true"`.
 
-*Alternative:* show the state only after a field is touched, and say nothing for valid fields. That keeps the form quieter, but it fails DS-07, which asks for all three states, and it leaves a disabled Submit unexplained on load.
+Field status alone leaves a screen reader user stranded: the message changes while focus stays in the field, so nothing is announced, and a disabled Submit is out of the tab order. So the page adds one polite `role="status"` summary after Submit (DS-23). While Submit is disabled it reads "Not ready to calculate." followed by "<label>: <status text>." for each field that is not valid. When the form is valid it is empty. Being one region, it speaks only when the summary text changes. Typing `10` after `1` changes nothing, so it does not chatter on every keystroke.
+
+*Alternatives:* show the state only after a field is touched, and say nothing for valid fields. That keeps the form quieter, but it fails DS-07, which asks for all three states, and it leaves a disabled Submit unexplained on load. Making each field's status a live region would announce errors, but it would also speak "Valid" or "Required" on many keystrokes. Keeping Submit enabled and reporting problems on submit is a common accessible pattern, but it contradicts DS-08.
 
 ### D5. Result is an `aria-live` status region
 
@@ -74,8 +76,8 @@ The result is a `role="status"` (polite live region). It always starts `DILIscor
 
 Add to `frontend/src/layout/` small wrappers over the USWDS form patterns, each with a visible label linked to its control and a status message (D4):
 
-- `TextField`: label, value, `inputMode`, a status of `empty`, `valid` or `invalid`, and the message text.
-- `SelectField`: label, a disabled "Select an option" prompt, options, and the same status and message.
+- `TextField`: label, value, `inputMode`, `required` (sets `aria-required`), a status of `empty`, `valid` or `invalid`, and the message text.
+- `SelectField`: label, a disabled "Select an option" prompt, options, `required`, and the same status and message.
 - `SubmitButton`: a button whose disabled state is set by the tool.
 - `Form`: a `<form noValidate>` whose `onSubmit` calls `preventDefault()` and then the tool's handler, so Enter submits without a reload (DS-11). The handler runs only when the tool says the form is valid.
 - `ExternalLink`: `target="_blank"`, `rel="noopener noreferrer"`, and visually hidden text "(opens in a new tab)" (DS-15). SPEC.md asks only for the new tab and the protected opener. The hidden text goes beyond it: it warns screen reader users of the new tab, in line with TB-10, and the spec's DS-15 scenario records it.

@@ -100,6 +100,7 @@ Plain-text equivalent: `score = 0.608 * ln(dailyDose) + 0.227 * logP + 2.833 * r
 - **DS-06 Must:** on load, all three inputs are empty or unselected, Submit is disabled, and the result shows the pending indicator.
 - **DS-07 Must:** each input always shows, in text tied to it, whether its current value is valid, empty or invalid, including on load. An invalid value has a short reason. Only an invalid value is presented as an error. The state is not shown by colour alone.
 - **DS-08 Must:** Submit stays disabled while any of these is true: daily dose is empty, not a finite number, or ≤ 0; logP is empty or not a finite number; reactive metabolite formation is not selected.
+- **DS-23 Must:** while Submit is disabled, one summary next to it names each field that is not valid with its status text, e.g. "Not ready to calculate. Daily Dose (mg/day): Enter a number greater than 0. Lipophilicity (i.e. logP): Required. Reactive Metabolite Formation: Required." Changes to the summary are announced to assistive technology without moving focus. When every field is valid, the summary is empty.
 - **DS-09 Must:** daily dose validity is decided on the parsed number, not on the text. `0`, `0.0`, `0.00` and `-5` are all invalid.
 - **DS-10 Must:** logP of `0` is valid and enables Submit when the other inputs are valid.
 - **DS-11 Must:** activating Submit, or pressing Enter in a valid form, calculates the score and shows the formatted result. The page does not reload.
