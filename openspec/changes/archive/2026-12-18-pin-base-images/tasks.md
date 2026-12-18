@@ -21,3 +21,4 @@
 - Open a pull request; CI must pass on it.
 - After merging, check Insights > Dependency graph > Dependabot: the `docker` ecosystem lists `/` and `/docker/dev` without an error.
 - Archive this change after review.
+- Done 2026-12-18: PR #2 merged with CI and CodeQL passing on the push and pull request runs; the `main` run passed too. The first Dependabot run ("docker in /., /docker/dev") succeeded, found `node`, `python` and `playwright` in both directories, and opened one grouped pull request per group across all files: #3 (`base-images`: Python 3.13.18 → 3.15.3, Playwright image 1.66.0 → 1.66.1) and #4 (`base-images-major`: Node 24.24.0 → 26.15.0, CI passing). #3 fails `ci/check-versions.sh` because `@playwright/test` is still 1.66.0, the pairing case the design expected (Risks).
