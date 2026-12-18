@@ -16,6 +16,9 @@ case "$what" in
     ;;
 esac
 
+# Base image pins: fails in seconds, before the slow builds.
+sh ci/check-versions.sh
+
 # $BUILD_ARGS is deliberately unquoted: it holds several flags.
 if [ "$what" != "backend" ]; then
   docker build --target frontend-check $BUILD_ARGS .

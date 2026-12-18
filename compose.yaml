@@ -1,5 +1,5 @@
 # Production-style run, for a cloud VM. Run: docker compose up -d --build
-# Tool versions are pinned in .env. Set APP_VERSION to stamp the build, for example
+# The uv version is pinned in .env, base images in the Dockerfile. Set APP_VERSION to stamp the build, for example
 #   APP_VERSION=1.0.0 docker compose up -d --build
 name: ltkb-toolbox
 
@@ -8,8 +8,6 @@ services:
     build:
       context: .
       args:
-        NODE_VERSION: ${NODE_VERSION}
-        PYTHON_VERSION: ${PYTHON_VERSION}
         UV_VERSION: ${UV_VERSION}
         APP_VERSION: ${APP_VERSION:-dev}
     image: ltkb-toolbox:${APP_VERSION:-dev}

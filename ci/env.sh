@@ -1,6 +1,6 @@
 # Sourced by the other ci scripts, never run on its own.
 # Moves to the repository root and turns .env (the pinned tool versions) into
-# docker build flags: NODE_VERSION=1 becomes --build-arg NODE_VERSION=1.
+# docker build flags: UV_VERSION=1 becomes --build-arg UV_VERSION=1.
 set -eu
 cd "$(dirname "$0")/.."
 BUILD_ARGS=$(tr -d '\r' < .env | sed -n 's/^\([A-Z_][A-Z_]*=.*\)/--build-arg \1/p' | tr '\n' ' ')

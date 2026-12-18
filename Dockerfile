@@ -1,8 +1,8 @@
-# check=skip=InvalidDefaultArgInFrom
-
 # Production image, plus lint-and-test targets for CI.
 #
-# Tool versions come from .env. Pass them as build arguments:
+# Base images are pinned below by tag and digest, and Dependabot updates them. Keep each
+# image's pin the same here and in docker/dev/ (ci/check-versions.sh checks this).
+# The uv version comes from .env. Pass it as a build argument:
 #   docker compose build            (reads .env itself)
 #   docker build $(sed -n 's/^\([A-Z_]*=.*\)/--build-arg \1/p' .env) .
 #
@@ -15,13 +15,9 @@
 #
 # The browser tests need the app built with fixture tools: --build-arg VITE_MODE=e2e.
 # ci/e2e.sh does all of this.
-ARG NODE_VERSION
-ARG PYTHON_VERSION
-ARG UV_VERSION
-ARG PLAYWRIGHT_VERSION
 
 # ---------- frontend ----------
-FROM node:${NODE_VERSION}-slim AS frontend-deps
+FROM node:24.24.0-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS frontend-deps
 WORKDIR /build/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -38,7 +34,7 @@ COPY frontend/ ./
 RUN npm run build -- --mode ${VITE_MODE}
 
 # ---------- backend ----------
-FROM python:${PYTHON_VERSION}-slim AS backend-base
+FROM python:3.13.18-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS backend-base
 ARG UV_VERSION
 RUN pip install --no-cache-dir "uv==${UV_VERSION}"
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_LINK_MODE=copy
@@ -54,7 +50,7 @@ COPY backend/ ./
 RUN uv run ruff check . && uv run ruff format --check . && uv run pytest -q
 
 # ---------- runtime ----------
-FROM python:${PYTHON_VERSION}-slim AS runtime
+FROM python:3.13.18-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS runtime
 ARG APP_VERSION=dev
 
 # Security fixes: the base image can lag behind Debian's patched packages, so upgrade them
@@ -88,7 +84,7 @@ FROM runtime AS e2e-app
 COPY e2e/data /data
 
 # Playwright and its browsers, with the tests copied in.
-FROM mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-noble AS e2e-tests
+FROM mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe AS e2e-tests
 WORKDIR /e2e
 COPY e2e/package.json e2e/package-lock.json ./
 RUN npm ci --no-audit --no-fund

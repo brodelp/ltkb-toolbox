@@ -1,5 +1,5 @@
 # Containerized development stack. Run: docker compose -f compose.dev.yaml up
-# Tool versions are pinned in .env.
+# Base images are pinned in docker/dev/*.Dockerfile, the uv version in .env.
 name: ltkb-dev
 
 services:
@@ -8,7 +8,6 @@ services:
       context: .
       dockerfile: docker/dev/backend.Dockerfile
       args:
-        PYTHON_VERSION: ${PYTHON_VERSION}
         UV_VERSION: ${UV_VERSION}
     command: ["sh", "/workspace/docker/dev/backend-entrypoint.sh"]
     ports:
@@ -22,8 +21,6 @@ services:
     build:
       context: .
       dockerfile: docker/dev/frontend.Dockerfile
-      args:
-        NODE_VERSION: ${NODE_VERSION}
     command: ["sh", "/workspace/docker/dev/frontend-entrypoint.sh"]
     environment:
       # Where the Vite dev server forwards /api requests.
@@ -41,8 +38,6 @@ services:
       context: .
       dockerfile: docker/dev/workspace.Dockerfile
       args:
-        PYTHON_VERSION: ${PYTHON_VERSION}
-        NODE_VERSION: ${NODE_VERSION}
         UV_VERSION: ${UV_VERSION}
     command: ["sleep", "infinity"]
     volumes:
@@ -74,7 +69,9 @@ services:
   #   docker compose -f compose.dev.yaml --profile e2e run --rm e2e <command>
   e2e:
     profiles: ["e2e"]
-    image: mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-noble
+    build:
+      context: .
+      dockerfile: docker/dev/e2e.Dockerfile
     working_dir: /workspace/e2e
     # Chromium needs more shared memory than the default.
     shm_size: "1gb"

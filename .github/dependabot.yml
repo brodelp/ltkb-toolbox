@@ -1,7 +1,6 @@
 # Weekly dependency updates. Minor and patch updates are grouped into one pull request
-# per ecosystem, and a major update gets its own. The versions in .env (Node, Python, uv,
-# Playwright) are used through build arguments, which Dependabot cannot read, so those
-# are still updated by hand.
+# per ecosystem, and a major update gets its own. The uv version in .env is a build
+# argument, which Dependabot cannot read, so it is still updated by hand.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -31,11 +30,21 @@ updates:
       backend-minor-patch:
         update-types: [minor, patch]
 
+  # Base images, pinned by tag and digest in Dockerfile and docker/dev/*.Dockerfile. The
+  # groups make one pull request update an image in every file at once, which
+  # ci/check-versions.sh requires.
   - package-ecosystem: docker
-    directory: /
+    directories: [/, /docker/dev]
     schedule:
       interval: weekly
     open-pull-requests-limit: 2
+    groups:
+      base-images:
+        patterns: ["*"]
+        update-types: [minor, patch]
+      base-images-major:
+        patterns: ["*"]
+        update-types: [major]
 
   # Keeps the commit pins in .github/workflows current.
   - package-ecosystem: github-actions
