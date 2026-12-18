@@ -1,6 +1,6 @@
 # DILI Score: functional specification
 
-Tool: DILI Score · Route: /dili-score · Updated: 2026-12-16 · Status: Draft
+Tool: DILI Score · Route: /dili-score · Updated: 2026-12-18 · Status: Draft
 
 This spec follows the [LTKB Toolbox specification standard](../docs/spec-standard.md). Page frame, navigation, appearance, accessibility, browser support and deployment come from the toolbox and are not repeated here.
 
@@ -55,7 +55,7 @@ Plain-text equivalent: `score = 0.608 * ln(dailyDose) + 0.227 * logP + 2.833 * r
 
 - **DS-01 Must:** the calculation uses full floating-point precision and rounds only for display.
 - **DS-02 Must:** the calculation function accepts `true`/`false` and `1`/`0` as well as `Yes`/`No` for reactive metabolite formation. Any other value is an error, not a silent default.
-- **DS-03 Must:** the displayed result is the raw score rounded to 2 decimal places, followed by the risk label in brackets, e.g. `4.52 (moderate risk)`.
+- **DS-03 Must:** the displayed result is the raw score rounded to 2 decimal places, followed by the risk label in brackets, e.g. `4.52 (moderate risk)`. A negative score keeps its minus sign, e.g. `-0.42 (low risk)` for dose `0.5`, logP `0`, `No`. A score that rounds to zero displays as `0.00`, never `-0.00`.
 
 ### 3.3 Risk tiers
 
@@ -91,10 +91,14 @@ Plain-text equivalent: `score = 0.608 * ln(dailyDose) + 0.227 * logP + 2.833 * r
 
 **Reference:** Chen, M., Borlak, J. and Tong, W. A Model to predict severity of drug-induced liver injury in humans. Hepatology, 2016, 64(3): 931-940. Links to `https://www.ncbi.nlm.nih.gov/pubmed/27302180`.
 
+- **DS-20 Must:** the page presents its content in the order above, and the form holds the controls in the order of the table, with those labels and options.
+- **DS-21 Must:** the formula and legend read as the two lines above, with the natural logarithm written as log with a subscript e.
+- **DS-22 Must:** the References show the citation above, linked to its PubMed record.
+
 ### 4.2 Behaviour
 
 - **DS-06 Must:** on load, all three inputs are empty or unselected, Submit is disabled, and the result shows the pending indicator.
-- **DS-07 Must:** each input shows whether its current value is valid, empty or invalid. The state is not shown by colour alone.
+- **DS-07 Must:** each input always shows, in text tied to it, whether its current value is valid, empty or invalid, including on load. An invalid value has a short reason. Only an invalid value is presented as an error. The state is not shown by colour alone.
 - **DS-08 Must:** Submit stays disabled while any of these is true: daily dose is empty, not a finite number, or ≤ 0; logP is empty or not a finite number; reactive metabolite formation is not selected.
 - **DS-09 Must:** daily dose validity is decided on the parsed number, not on the text. `0`, `0.0`, `0.00` and `-5` are all invalid.
 - **DS-10 Must:** logP of `0` is valid and enables Submit when the other inputs are valid.
@@ -108,9 +112,10 @@ Plain-text equivalent: `score = 0.608 * ln(dailyDose) + 0.227 * logP + 2.833 * r
 
 | Situation | What the user sees |
 | --- | --- |
-| Daily dose empty, ≤ 0 or not a number | The field is marked invalid, with a short reason. Submit is disabled. |
-| logP empty or not a number | The field is marked invalid, with a short reason. Submit is disabled. |
-| Reactive metabolite formation not selected | Submit is disabled. |
+| Daily dose or logP empty | The field says it is required, without being marked as an error. Submit is disabled. |
+| Daily dose ≤ 0 or not a number | The field is marked invalid, with a short reason. The typed value stays. Submit is disabled. |
+| logP not a number | The field is marked invalid, with a short reason. The typed value stays. Submit is disabled. |
+| Reactive metabolite formation not selected | The field says it is required. Submit is disabled. |
 | An input is edited after a result | The result returns to the pending indicator. |
 | The calculation receives an unsupported reactive-metabolite value | An error is raised. No score is shown. |
 

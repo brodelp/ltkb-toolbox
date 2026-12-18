@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-const PAGES = ['/', '/example', '/data-tool', '/no-such-tool']
+const PAGES = ['/', '/example', '/data-tool', '/no-such-tool', '/dili-score']
 
 // TB-13: every request goes to the app's own origin, and the content policy
 // blocks nothing the app needs.
