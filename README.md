@@ -89,15 +89,15 @@ The app reads data once at start, so a replaced dataset only shows after a resta
 
 ## Continuous integration
 
-GitLab (`git.fda.gov`) is the primary host. The GitHub copy is a mirror. Both run the same steps, because each pipeline only calls a script in [`ci/`](ci). The scripts read the pinned tool versions from [`.env`](.env), so CI uses the same versions as development and production.
+CI runs on GitHub Actions. The workflow is [`.github/workflows/ci.yml`](.github/workflows/ci.yml). It only calls a script in [`ci/`](ci), so the same steps can be run locally. The scripts read the pinned tool versions from [`.env`](.env), so CI uses the same versions as development and production.
 
-| Step | Script | GitLab job | GitHub job |
-| --- | --- | --- | --- |
-| Lint and unit tests | `ci/lint-test.sh [frontend\|backend]` | `lint-test-frontend`, `lint-test-backend` | same names |
-| Build the production image | `ci/build-image.sh <version>` | `build-image` | `build-image` |
-| Browser tests (Chromium, Firefox, WebKit) | `ci/e2e.sh [playwright arguments]` | `browser-tests` (manual) | `browser-tests` |
+| Step | Script | GitHub job |
+| --- | --- | --- |
+| Lint and unit tests | `ci/lint-test.sh [frontend\|backend]` | `lint-test-frontend`, `lint-test-backend` |
+| Build the production image | `ci/build-image.sh <version>` | `build-image` |
+| Browser tests (Chromium, Firefox, WebKit) | `ci/e2e.sh [playwright arguments]` | `browser-tests` |
 
-GitLab also runs SAST and secret detection. The GitLab browser-test job is started by hand until the runner is confirmed to support Docker-in-Docker with about 2 GB of memory. The GitHub workflow is [`.github/workflows/ci.yml`](.github/workflows/ci.yml). It runs on pushes, pull requests and by hand, and only uses GitHub's own `checkout` and `upload-artifact` actions, each pinned to a commit.
+The workflow runs on pushes, pull requests and by hand, and only uses GitHub's own `checkout` and `upload-artifact` actions, each pinned to a commit.
 
 To run a step yourself, you only need Docker. From the repository root (in Git Bash on Windows):
 

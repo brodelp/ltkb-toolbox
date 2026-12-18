@@ -1,6 +1,5 @@
-# CI for the GitHub mirror. GitLab is the primary host (.gitlab-ci.yml); both call the same
-# scripts in ci/, which read the pinned tool versions from .env. Keep the commands in ci/,
-# not here, so the two pipelines cannot drift apart.
+# CI. The commands live in ci/ (which read the pinned tool versions from .env), so they can
+# also be run locally. Keep the commands there, not here.
 name: CI
 
 on:
@@ -47,7 +46,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      # The tag name for a release, otherwise the short commit id (GitLab does the same).
+      # The tag name for a release, otherwise the short commit id.
       - name: Build the production image
         env:
           REF_TYPE: ${{ github.ref_type }}
