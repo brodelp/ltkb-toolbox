@@ -42,6 +42,17 @@ jobs:
           persist-credentials: false
       - run: sh ci/lint-test.sh backend
 
+  # The dev images in compose.dev.yaml: builds them and checks their toolchains start.
+  dev-images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: sh ci/dev-images.sh
+
   build-image:
     runs-on: ubuntu-latest
     timeout-minutes: 15

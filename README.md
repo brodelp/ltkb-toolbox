@@ -96,6 +96,7 @@ CI runs on GitHub Actions. The workflow is [`.github/workflows/ci.yml`](.github/
 | Step | Script | GitHub job |
 | --- | --- | --- |
 | Lint and unit tests | `ci/lint-test.sh [frontend\|backend]` | `lint-test-frontend`, `lint-test-backend` |
+| Build the dev images and check their toolchains start | `ci/dev-images.sh` | `dev-images` |
 | Build the production image | `ci/build-image.sh <version>` | `build-image` |
 | Browser tests (Chromium, Firefox, WebKit) | `ci/e2e.sh [playwright arguments]` | `browser-tests` |
 
