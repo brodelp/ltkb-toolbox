@@ -1,0 +1,34 @@
+# Tasks
+
+## 1. Baseline and code scanning
+
+- [ ] 1.1 Record baseline timings of the four existing jobs from the last three runs on `main` (`gh run list` / `gh run view`) and write them in this file under Workflow follow-up; verify the numbers match the Actions UI
+- [ ] 1.2 Look up the current release and full commit SHA of `github/codeql-action` and add `.github/workflows/codeql.yml` (D1): `javascript-typescript` and `python`, `build-mode: none`, triggers on `main`, pull requests and weekly, `security-events: write` on that job only, action pinned by SHA with the version in a comment; verify with `actionlint` and with a run on a branch that completes and lists results under Security > Code scanning
+
+## 2. Dependency updates
+
+- [ ] 2.1 Add `.github/dependabot.yml` (D3) for `npm` (`/frontend`, `/e2e`), `uv` (`/backend`), `docker` (`/`) and `github-actions` (`/`), weekly, grouped minor and patch updates, a small open-pull-request limit; verify the file with GitHub's Dependabot config check (Insights > Dependency graph > Dependabot shows each ecosystem without an error) and that each `directory` contains the expected manifest
+
+## 3. Image scan
+
+- [ ] 3.1 Add `ci/scan-image.sh <image>` (D4) running the Trivy container pinned by digest, failing on fixable `HIGH` and `CRITICAL` findings, with the Docker socket mounted and a header comment that it is for plain Docker hosts; verify it passes on `ltkb-toolbox:<version>` built by `ci/build-image.sh`, and fails with a clear message against an image that has a known fixable vulnerability (for example an old `python:3.9` tag, pulled only for this check and then removed)
+- [ ] 3.2 Call the script from the `build-image` job after the build and add a weekly `schedule` trigger to `.github/workflows/ci.yml` (the whole workflow runs, so the scan reruns against fresh advisories); verify with `actionlint` and with a run on a branch where the scan step appears and passes
+- [ ] 3.3 Create `.trivyignore` only if 3.2 finds an advisory that cannot be fixed, with one comment per entry giving the reason and a review date; verify the scan passes with it and fails again when an entry is removed. Skip this task, and say so, when nothing needs waiving
+
+## 4. Secret scanning
+
+- [ ] 4.1 With the user's approval, turn on secret scanning and push protection for the repository with `gh api -X PATCH repos/<owner>/<repo>` (`security_and_analysis`); verify with `gh api repos/<owner>/<repo> --jq .security_and_analysis` that both read `enabled`
+
+## 5. Caching (go or no-go)
+
+- [ ] 5.1 Add the optional `CI_CACHE_DIR` support to `ci/lint-test.sh`, `ci/build-image.sh` and `ci/e2e.sh` (D5), a buildx `docker-container` builder and an `actions/cache` step keyed on lockfiles, `Dockerfile` and `.env` in the workflow; verify the scripts behave exactly as before with `CI_CACHE_DIR` unset (all three pass locally) and that a second run on a branch restores the cache and shows cached layers in the log
+- [ ] 5.2 Compare job times against the baseline from 1.1. If the slowest job is not at least a third faster on a warm cache, revert 5.1, and record the numbers in the README instead; verify by the numbers from two warm runs
+
+## 6. Documentation
+
+- [ ] 6.1 Extend the README "Continuous integration" section: what CodeQL, Dependabot, the image scan and secret scanning do, where results are, how to run `ci/scan-image.sh` locally, which pins are manual (`.env` versions, Trivy digest), and that secret scanning is a repository setting; verify every command in it runs as written
+
+## Workflow follow-up
+
+- Push to GitHub and confirm the full workflow and CodeQL pass on the resulting commit (needs the user's approval to push).
+- Archive this change after review.
