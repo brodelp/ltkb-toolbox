@@ -41,7 +41,9 @@ Dependabot cannot read the `ARG`-based `FROM` lines, so the base-image versions 
 
 The script reads the image through the Docker socket (`-v /var/run/docker.sock`). That is fine on GitHub's runners, which is the only place it is used, and the script's header says it is not meant for docker-in-docker.
 
-Trivy downloads its vulnerability database from `ghcr.io`. This is CI only and sends no project data.
+The failure policy is a decision, not a default: the scan is a gate, because a warning nobody has to act on gets ignored. Unfixable findings never fail it, a waiver needs a written reason and review date, and the scheduled run keeps surprises off unrelated pull requests by surfacing new advisories on their own. On `main` and on the schedule the script also writes a SARIF report that `github/codeql-action/upload-sarif` (GitHub-owned, pinned by SHA) uploads, so findings are tracked under Security > Code scanning with the CodeQL results. That step needs `security-events: write`, granted only to that job.
+
+Trivy downloads its vulnerability database from `ghcr.io`. This is CI only, sends no project data, and the app itself makes no new third-party call. Assumed acceptable under the third-party rule, which is about the app; the README will state it.
 
 *Alternatives:* `aquasecurity/trivy-action` (third-party action, breaks the GitHub-owned rule); Docker Scout or Grype (same trade-off, no advantage here).
 
@@ -55,7 +57,7 @@ Runs are already short, so the first task is to record baseline timings. Caching
 
 ## Risks / Trade-offs
 
-- **A new advisory in a base image fails an unrelated pull request** → only fixable `HIGH`/`CRITICAL` findings fail, `.trivyignore` allows a documented waiver, and the weekly run finds new advisories before a pull request does.
+- **A new advisory in a base image fails an unrelated pull request** (accepted: the gate is the point) → only fixable `HIGH`/`CRITICAL` findings fail, `.trivyignore` allows a documented waiver, and the weekly run finds new advisories before a pull request does.
 - **Dependabot noise** → grouping, a weekly schedule and an open-pull-request limit.
 - **CodeQL false positives** → they are triaged in the Security tab; a dismissal needs a reason there. No query suppressions are added up front.
 - **Pinned Trivy digest and action SHAs go stale** → Dependabot's `docker` and `github-actions` entries cover action SHAs. The Trivy digest in the script is not visible to Dependabot, so the README lists it as a manual pin.

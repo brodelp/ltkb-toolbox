@@ -12,7 +12,7 @@
 ## 3. Image scan
 
 - [ ] 3.1 Add `ci/scan-image.sh <image>` (D4) running the Trivy container pinned by digest, failing on fixable `HIGH` and `CRITICAL` findings, with the Docker socket mounted and a header comment that it is for plain Docker hosts; verify it passes on `ltkb-toolbox:<version>` built by `ci/build-image.sh`, and fails with a clear message against an image that has a known fixable vulnerability (for example an old `python:3.9` tag, pulled only for this check and then removed)
-- [ ] 3.2 Call the script from the `build-image` job after the build and add a weekly `schedule` trigger to `.github/workflows/ci.yml` (the whole workflow runs, so the scan reruns against fresh advisories); verify with `actionlint` and with a run on a branch where the scan step appears and passes
+- [ ] 3.2 Call the script from the `build-image` job after the build, upload its SARIF report on `main` and the schedule with `security-events: write` on that job only, and add a weekly `schedule` trigger to `.github/workflows/ci.yml` (the whole workflow runs, so the scan reruns against fresh advisories); verify with `actionlint`, a branch run where the scan step appears and passes, and a `main` run whose findings (or an empty result) show under Security > Code scanning
 - [ ] 3.3 Create `.trivyignore` only if 3.2 finds an advisory that cannot be fixed, with one comment per entry giving the reason and a review date; verify the scan passes with it and fails again when an entry is removed. Skip this task, and say so, when nothing needs waiving
 
 ## 4. Secret scanning
