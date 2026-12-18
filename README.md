@@ -7,7 +7,9 @@ One web application made of standalone tools for the Liver Toxicity Knowledge Ba
 
 **Stack:** React (TypeScript) and Vite for the frontend, FastAPI for the backend, SQLite for tool data, USWDS for the design. Everything runs in Docker. You need Docker (with Compose) and nothing else. Node and Python do not need to be installed.
 
-Tool versions are pinned in [`.env`](.env). The dev images, the production image and CI all read it.
+Versions are pinned in two places. The Node, Python and Playwright base images are pinned by tag and digest in the `FROM` lines of the [`Dockerfile`](Dockerfile) and [`docker/dev/`](docker/dev), and each image must have the same pin in every file. The `uv` version is in [`.env`](.env). The dev images, the production image and CI all use these pins.
+
+After pulling a change to the base images, rebuild the dev images once: `docker compose -f compose.dev.yaml build`.
 
 ## Run for development
 
@@ -89,7 +91,7 @@ The app reads data once at start, so a replaced dataset only shows after a resta
 
 ## Continuous integration
 
-CI runs on GitHub Actions. The workflow is [`.github/workflows/ci.yml`](.github/workflows/ci.yml). It only calls a script in [`ci/`](ci), so the same steps can be run locally. The scripts read the pinned tool versions from [`.env`](.env), so CI uses the same versions as development and production.
+CI runs on GitHub Actions. The workflow is [`.github/workflows/ci.yml`](.github/workflows/ci.yml). It only calls a script in [`ci/`](ci), so the same steps can be run locally. The scripts build from the same pinned base images and read the `uv` version from [`.env`](.env), so CI uses the same versions as development and production.
 
 | Step | Script | GitHub job |
 | --- | --- | --- |
@@ -108,7 +110,9 @@ sh ci/e2e.sh                                # all 78 browser tests
 sh ci/e2e.sh --project=chromium             # arguments go to "playwright test"
 ```
 
-`ci/e2e.sh` builds the production image with the fixture tools and fixture data, starts it on a private Docker network, runs the tests in the Playwright image, and removes everything afterwards. Nothing is bind-mounted, so it also works on Docker-in-Docker runners. On a failure it prints the app log and copies Playwright's results to `ci-results/` (ignored by git). Playwright retries a failed test once in CI and reports one that then passes as flaky. The script also checks that `PLAYWRIGHT_VERSION` in `.env` matches `@playwright/test` in `e2e/package.json`.
+`ci/e2e.sh` builds the production image with the fixture tools and fixture data, starts it on a private Docker network, runs the tests in the Playwright image, and removes everything afterwards. Nothing is bind-mounted, so it also works on Docker-in-Docker runners. On a failure it prints the app log and copies Playwright's results to `ci-results/` (ignored by git). Playwright retries a failed test once in CI and reports one that then passes as flaky.
+
+`ci/lint-test.sh` and `ci/e2e.sh` first run `ci/check-versions.sh`, which takes seconds. It fails when a base image in a `FROM` line has no digest, when one image is pinned differently in two Dockerfiles, or when the Playwright image's tag is not `v<version>-noble` for the `@playwright/test` version in `e2e/package.json`. Run it on its own with `sh ci/check-versions.sh`. To find the digest for a new tag, run `docker buildx imagetools inspect <image:tag>`.
 
 ### Security checks
 
@@ -116,12 +120,14 @@ sh ci/e2e.sh --project=chromium             # arguments go to "playwright test"
 | --- | --- | --- |
 | Code scanning | [`codeql.yml`](.github/workflows/codeql.yml) | CodeQL scans the JavaScript/TypeScript and Python code on pushes to `main`, on pull requests and every Monday. Results are under Security, Code scanning. |
 | Image scan | `build-image` job, `ci/scan-image.sh <image>` | Trivy checks the built production image. It fails the job on a HIGH or CRITICAL vulnerability that has a fix. On `main` and on the Monday run the report also goes to Security, Code scanning. |
-| Dependency updates | [`dependabot.yml`](.github/dependabot.yml) | Weekly pull requests for `frontend`, `e2e`, `backend` (uv), the Dockerfile and the Actions pins. Minor and patch updates are grouped. |
+| Dependency updates | [`dependabot.yml`](.github/dependabot.yml) | Weekly pull requests for `frontend`, `e2e`, `backend` (uv), the base images in `Dockerfile` and `docker/dev/`, and the Actions pins. Minor and patch updates are grouped. A base image update changes the tag and digest in every Dockerfile in one pull request. |
 | Secret scanning | Repository setting | GitHub scans for secrets and blocks a push that contains one (push protection). This is a setting, not a file, so check it under Settings, Code security if it looks missing. |
 
 If the image scan fails, update the package it names (the `runtime` stage upgrades Debian packages on every build, so a rebuild often fixes it). If a finding cannot be fixed, add its id to a `.trivyignore` file at the repository root with a comment giving the reason and a review date. Findings with no fix yet never fail the scan.
 
-Some pins are not updated by Dependabot and need a manual bump: the Node, Python, uv and Playwright versions in [`.env`](.env) (build arguments, which Dependabot cannot read), and the Trivy image digest in `ci/scan-image.sh`. Trivy downloads its vulnerability database from `ghcr.io`; no project data is sent. Only CI does this, not the app.
+Dependabot updates the `@playwright/test` package (npm) and the Playwright image (docker) in separate pull requests, and `ci/check-versions.sh` fails each one alone. Add the matching change to one of them before merging: bump the image tag and digest in `Dockerfile` and `docker/dev/e2e.Dockerfile`, or the package in `e2e/package.json` and its lockfile.
+
+Some pins are not updated by Dependabot and need a manual bump: the `uv` version in [`.env`](.env) (a build argument, which Dependabot cannot read) and the Trivy image digest in `ci/scan-image.sh`. Trivy downloads its vulnerability database from `ghcr.io`; no project data is sent. Only CI does this, not the app.
 
 To scan locally, build an image and scan it (Docker only):
 

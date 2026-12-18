@@ -1,10 +1,10 @@
 # Editing, linting and test image: both pinned toolchains plus git.
 # VS Code attaches to this one through .devcontainer/.
-ARG PYTHON_VERSION
-ARG NODE_VERSION
-FROM node:${NODE_VERSION}-slim AS node
+# Base images are pinned here (keep them in step with the root Dockerfile, ci/check-versions.sh
+# checks); the uv version comes from .env.
+FROM node:24.24.0-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS node
 
-FROM python:${PYTHON_VERSION}-slim
+FROM python:3.13.18-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 ARG UV_VERSION
 
 # Node, copied from the pinned node image so both toolchains stay in step.

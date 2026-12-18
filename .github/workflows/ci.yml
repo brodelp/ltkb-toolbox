@@ -1,4 +1,4 @@
-# CI. The commands live in ci/ (which read the pinned tool versions from .env), so they can
+# CI. The commands live in ci/ (which use the pinned base images and the uv version in .env), so they can
 # also be run locally. Keep the commands there, not here.
 name: CI
 
@@ -12,9 +12,10 @@ on:
     # Mondays at 05:43 UTC: rescans the image against new advisories even when nothing was pushed.
     - cron: "43 5 * * 1"
 
-# A newer push to the same branch replaces a run that is still going.
+# A newer push to the same branch replaces a run that is still going. The event name keeps
+# the weekly scheduled run and a push to main from cancelling each other.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
