@@ -61,7 +61,7 @@ def load_data_state(data_dir: Path) -> DataState:
     except FileNotFoundError:
         log.error("Data manifest %s is missing.", manifest_path)
         return DataState(manifest_problem="The data manifest is missing.")
-    except (json.JSONDecodeError, ValidationError, UnicodeDecodeError):
+    except json.JSONDecodeError, ValidationError, UnicodeDecodeError:
         log.error("Data manifest %s is malformed.", manifest_path)
         return DataState(manifest_problem="The data manifest is not valid.")
 

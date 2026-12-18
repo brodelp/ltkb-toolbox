@@ -11,6 +11,8 @@ RUN useradd --create-home --uid 1000 dev \
 
 USER dev
 WORKDIR /workspace/backend
+# UV_PYTHON_DOWNLOADS=never: use only the base image's Python, as the production image does.
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
+    UV_PYTHON_DOWNLOADS=never \
     UV_LINK_MODE=copy \
     PYTHONUNBUFFERED=1

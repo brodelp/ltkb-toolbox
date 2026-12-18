@@ -37,7 +37,9 @@ RUN npm run build -- --mode ${VITE_MODE}
 FROM python:3.15.3-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS backend-base
 ARG UV_VERSION
 RUN pip install --no-cache-dir "uv==${UV_VERSION}"
-ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_LINK_MODE=copy
+# Use only the base image's Python. If it does not satisfy requires-python in pyproject.toml,
+# fail here rather than let uv download another Python that the runtime stage does not have.
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app/backend
 COPY backend/pyproject.toml backend/uv.lock ./
 

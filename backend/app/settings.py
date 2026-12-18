@@ -15,7 +15,7 @@ class Settings:
     static_dir: Path | None = None
 
     @classmethod
-    def from_env(cls) -> "Settings":
+    def from_env(cls) -> Settings:
         static = os.environ.get("LTKB_STATIC_DIR")
         return cls(
             data_dir=Path(os.environ.get("LTKB_DATA_DIR", REPO_ROOT / "data")),
