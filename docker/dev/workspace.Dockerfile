@@ -2,7 +2,7 @@
 # VS Code attaches to this one through .devcontainer/.
 # Base images are pinned here (keep them in step with the root Dockerfile, ci/check-versions.sh
 # checks); the uv version comes from .env.
-FROM node:24.24.0-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS node
+FROM node:26.15.0-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS node
 
 FROM python:3.15.3-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
 ARG UV_VERSION
