@@ -2,7 +2,7 @@
 
 ## 1. Baseline and code scanning
 
-- [ ] 1.1 Record baseline timings of the four existing jobs from the last three runs on `main` (`gh run list` / `gh run view`) and write them in this file under Workflow follow-up; verify the numbers match the Actions UI
+- [x] 1.1 Record baseline timings of the four existing jobs from the last three runs on `main` (`gh run list` / `gh run view`) and write them in this file under Workflow follow-up; verify the numbers match the Actions UI
 - [ ] 1.2 Look up the current release and full commit SHA of `github/codeql-action` and add `.github/workflows/codeql.yml` (D1): `javascript-typescript` and `python`, `build-mode: none`, triggers on `main`, pull requests and weekly, `security-events: write` on that job only, action pinned by SHA with the version in a comment; verify with `actionlint` and with a run on a branch that completes and lists results under Security > Code scanning
 
 ## 2. Dependency updates
@@ -32,3 +32,4 @@
 
 - Push to GitHub and confirm the full workflow and CodeQL pass on the resulting commit (needs the user's approval to push).
 - Archive this change after review.
+- Baseline (runs 50323689523, 50324046992, 50327817958 on `main`, seconds per job): `browser-tests` 70, 84, 72; `lint-test-frontend` 31, 30, 27; `lint-test-backend` 20, 21, 21; `build-image` 23, 18, 21. The slowest job is `browser-tests` at about 70 to 85 s, so task 5.2 needs a warm-cache saving of at least about 25 s there.
