@@ -22,7 +22,7 @@ No GitLab runners are available, so GitLab CI is dropped (see proposal.md).
 
 - [x] 4.1 Run all three `ci/*.sh` scripts locally from a clean checkout of the branch and verify they pass
 - [x] 4.2 With the user's approval to push, run the workflow on GitHub; verify lint, test, build and browser tests pass. Done on 2026-12-17: run 50101754472 on commit c514b07 passed `lint-test-frontend`, `lint-test-backend`, `build-image` and `browser-tests`
-- [ ] 4.3 Push the GitLab removal and confirm the workflow still passes on the resulting commit
+- [x] 4.3 Push the GitLab removal and confirm the workflow still passes on the resulting commit. Done on 2026-12-18: run 50323689523 on commit 64646d1 passed all four jobs
 
 ## Follow-up
 
