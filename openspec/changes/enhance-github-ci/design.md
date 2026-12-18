@@ -55,6 +55,8 @@ The scripts call plain `docker build`. Caching adds an optional `CI_CACHE_DIR`: 
 
 Runs are already short, so the first task is to record baseline timings. Caching stays only if it saves a clear share of the run time (at least a third of the slowest job); otherwise the change is dropped and the baseline recorded in the README.
 
+Measured locally with a fresh builder: a cold lint-and-test run took 21 s and a warm one 9.5 s with six steps cached. Two hazards shape the design. First, the key includes the ISO week and has no fallback key, so every job starts cold once a week; otherwise the `apt-get upgrade` layer from D4 would be served stale and the scan could stay red on an image that never picks up Debian fixes. Second, a cached `npm test` or `pytest` layer is not rerun when its inputs are unchanged, so re-running a job does not retest identical code.
+
 *Alternatives:* `type=gha` cache (needs the runtime token exposed to the step, which means a third-party action); a registry cache (needs a package-write permission and secrets).
 
 ## Risks / Trade-offs

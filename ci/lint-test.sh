@@ -18,8 +18,8 @@ esac
 
 # $BUILD_ARGS is deliberately unquoted: it holds several flags.
 if [ "$what" != "backend" ]; then
-  docker build --target frontend-check $BUILD_ARGS .
+  dbuild frontend-check --target frontend-check $BUILD_ARGS .
 fi
 if [ "$what" != "frontend" ]; then
-  docker build --target backend-check $BUILD_ARGS .
+  dbuild backend-check --target backend-check $BUILD_ARGS .
 fi

@@ -97,7 +97,7 @@ CI runs on GitHub Actions. The workflow is [`.github/workflows/ci.yml`](.github/
 | Build the production image | `ci/build-image.sh <version>` | `build-image` |
 | Browser tests (Chromium, Firefox, WebKit) | `ci/e2e.sh [playwright arguments]` | `browser-tests` |
 
-The workflow runs on pushes, pull requests and by hand, and only uses GitHub's own `checkout` and `upload-artifact` actions, each pinned to a commit.
+The workflow runs on pushes, pull requests, every Monday and by hand. It uses only actions published by GitHub (`checkout`, `upload-artifact`, `cache` and the CodeQL actions), each pinned to a commit.
 
 To run a step yourself, you only need Docker. From the repository root (in Git Bash on Windows):
 
@@ -109,6 +109,30 @@ sh ci/e2e.sh --project=chromium             # arguments go to "playwright test"
 ```
 
 `ci/e2e.sh` builds the production image with the fixture tools and fixture data, starts it on a private Docker network, runs the tests in the Playwright image, and removes everything afterwards. Nothing is bind-mounted, so it also works on Docker-in-Docker runners. On a failure it prints the app log and copies Playwright's results to `ci-results/` (ignored by git). Playwright retries a failed test once in CI and reports one that then passes as flaky. The script also checks that `PLAYWRIGHT_VERSION` in `.env` matches `@playwright/test` in `e2e/package.json`.
+
+### Security checks
+
+| Check | Where it runs | What it does |
+| --- | --- | --- |
+| Code scanning | [`codeql.yml`](.github/workflows/codeql.yml) | CodeQL scans the JavaScript/TypeScript and Python code on pushes to `main`, on pull requests and every Monday. Results are under Security, Code scanning. |
+| Image scan | `build-image` job, `ci/scan-image.sh <image>` | Trivy checks the built production image. It fails the job on a HIGH or CRITICAL vulnerability that has a fix. On `main` and on the Monday run the report also goes to Security, Code scanning. |
+| Dependency updates | [`dependabot.yml`](.github/dependabot.yml) | Weekly pull requests for `frontend`, `e2e`, `backend` (uv), the Dockerfile and the Actions pins. Minor and patch updates are grouped. |
+| Secret scanning | Repository setting | GitHub scans for secrets and blocks a push that contains one (push protection). This is a setting, not a file, so check it under Settings, Code security if it looks missing. |
+
+If the image scan fails, update the package it names (the `runtime` stage upgrades Debian packages on every build, so a rebuild often fixes it). If a finding cannot be fixed, add its id to a `.trivyignore` file at the repository root with a comment giving the reason and a review date. Findings with no fix yet never fail the scan.
+
+Some pins are not updated by Dependabot and need a manual bump: the Node, Python, uv and Playwright versions in [`.env`](.env) (build arguments, which Dependabot cannot read), and the Trivy image digest in `ci/scan-image.sh`. Trivy downloads its vulnerability database from `ghcr.io`; no project data is sent. Only CI does this, not the app.
+
+To scan locally, build an image and scan it (Docker only):
+
+```
+sh ci/build-image.sh local
+sh ci/scan-image.sh ltkb-toolbox:local
+```
+
+### Layer cache
+
+In CI each job keeps its Docker layer cache with `actions/cache` (`CI_CACHE_DIR`, see `dbuild` in `ci/env.sh`), keyed on the Dockerfile, `.env`, the lockfiles and the ISO week. The week in the key makes every job start cold once a week, so the OS package upgrade in the `runtime` stage is never served stale. Locally the variable is unset and the scripts run a plain `docker build`.
 
 ## Troubleshooting
 

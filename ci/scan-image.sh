@@ -33,6 +33,7 @@ if [ -f .trivyignore ]; then
 fi
 
 if [ -n "${TRIVY_SARIF:-}" ]; then
+  mkdir -p "$(dirname "$TRIVY_SARIF")"
   out_dir=$(cd "$(dirname "$TRIVY_SARIF")" && pwd)
   out_file=$(basename "$TRIVY_SARIF")
   # The report never fails the run; the table scan below does.

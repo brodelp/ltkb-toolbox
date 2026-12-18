@@ -24,9 +24,9 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM
 
 echo "Building the fixture app and the test image..."
-docker build $BUILD_ARGS --build-arg VITE_MODE=e2e --build-arg APP_VERSION=e2e \
+dbuild e2e-app $BUILD_ARGS --build-arg VITE_MODE=e2e --build-arg APP_VERSION=e2e \
   --target e2e-app -t ltkb-toolbox:e2e-app .
-docker build $BUILD_ARGS --target e2e-tests -t ltkb-toolbox:e2e-tests .
+dbuild e2e-tests $BUILD_ARGS --target e2e-tests -t ltkb-toolbox:e2e-tests .
 
 docker network create "$net" >/dev/null
 
