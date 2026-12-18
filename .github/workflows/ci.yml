@@ -29,20 +29,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      # The layer cache lives outside the checkout, so it is not part of the Docker build context.
-      - name: Set up the Docker layer cache
-        run: |
-          docker buildx create --use --driver docker-container
-          echo "CI_CACHE_DIR=$RUNNER_TEMP/ci-cache" >> "$GITHUB_ENV"
-      # A new cache every ISO week, so the OS package upgrade in the Dockerfile is not served stale.
-      - name: Name this week
-        id: week
-        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
-      # actions/cache v6.1.0
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: ${{ runner.temp }}/ci-cache
-          key: buildx-lint-test-frontend-${{ steps.week.outputs.week }}-${{ hashFiles('Dockerfile', '.env', 'frontend/package-lock.json', 'backend/uv.lock', 'e2e/package-lock.json') }}
       - run: sh ci/lint-test.sh frontend
 
   lint-test-backend:
@@ -53,20 +39,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      # The layer cache lives outside the checkout, so it is not part of the Docker build context.
-      - name: Set up the Docker layer cache
-        run: |
-          docker buildx create --use --driver docker-container
-          echo "CI_CACHE_DIR=$RUNNER_TEMP/ci-cache" >> "$GITHUB_ENV"
-      # A new cache every ISO week, so the OS package upgrade in the Dockerfile is not served stale.
-      - name: Name this week
-        id: week
-        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
-      # actions/cache v6.1.0
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: ${{ runner.temp }}/ci-cache
-          key: buildx-lint-test-backend-${{ steps.week.outputs.week }}-${{ hashFiles('Dockerfile', '.env', 'frontend/package-lock.json', 'backend/uv.lock', 'e2e/package-lock.json') }}
       - run: sh ci/lint-test.sh backend
 
   build-image:
@@ -80,20 +52,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      # The layer cache lives outside the checkout, so it is not part of the Docker build context.
-      - name: Set up the Docker layer cache
-        run: |
-          docker buildx create --use --driver docker-container
-          echo "CI_CACHE_DIR=$RUNNER_TEMP/ci-cache" >> "$GITHUB_ENV"
-      # A new cache every ISO week, so the OS package upgrade in the Dockerfile is not served stale.
-      - name: Name this week
-        id: week
-        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
-      # actions/cache v6.1.0
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: ${{ runner.temp }}/ci-cache
-          key: buildx-build-image-${{ steps.week.outputs.week }}-${{ hashFiles('Dockerfile', '.env', 'frontend/package-lock.json', 'backend/uv.lock', 'e2e/package-lock.json') }}
       # The tag name for a release, otherwise the short commit id.
       - name: Build the production image
         id: build
@@ -127,20 +85,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      # The layer cache lives outside the checkout, so it is not part of the Docker build context.
-      - name: Set up the Docker layer cache
-        run: |
-          docker buildx create --use --driver docker-container
-          echo "CI_CACHE_DIR=$RUNNER_TEMP/ci-cache" >> "$GITHUB_ENV"
-      # A new cache every ISO week, so the OS package upgrade in the Dockerfile is not served stale.
-      - name: Name this week
-        id: week
-        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
-      # actions/cache v6.1.0
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: ${{ runner.temp }}/ci-cache
-          key: buildx-browser-tests-${{ steps.week.outputs.week }}-${{ hashFiles('Dockerfile', '.env', 'frontend/package-lock.json', 'backend/uv.lock', 'e2e/package-lock.json') }}
       - run: sh ci/e2e.sh
       - name: Keep the test results
         if: failure()

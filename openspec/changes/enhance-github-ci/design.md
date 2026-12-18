@@ -13,7 +13,7 @@ See proposal.md for why. The workflow `.github/workflows/ci.yml` has four jobs (
 
 **Non-Goals**
 - Image signing, SBOMs, release publishing.
-- Tuning for speed beyond what a measurement justifies (D5).
+- Speeding up CI: tried in D5 and dropped.
 
 ## Decisions
 
@@ -49,15 +49,15 @@ The first scan of the existing image failed with 16 fixable HIGH findings, so th
 
 *Alternatives:* `aquasecurity/trivy-action` (third-party action, breaks the GitHub-owned rule); Docker Scout or Grype (same trade-off, no advantage here).
 
-### D5. Layer caching is optional and must earn its place
+### D5. Layer caching: tried, measured, dropped
 
-The scripts call plain `docker build`. Caching adds an optional `CI_CACHE_DIR`: when set, `ci/*.sh` build with `docker buildx build --cache-from type=local,src=… --cache-to type=local,dest=…,mode=max`, and the workflow restores and saves that directory with `actions/cache` (GitHub-owned), keyed on the lockfiles, `Dockerfile` and `.env`. When unset (local use), nothing changes. Local cache export needs a buildx builder with the `docker-container` driver, which the workflow creates.
+The idea was an optional `CI_CACHE_DIR` that made `ci/*.sh` build with `docker buildx build --cache-from/--cache-to type=local`, with the directory kept by `actions/cache` (GitHub-owned). It was built and run on pull request #1, with the rule that it stays only if the slowest job gets at least a third faster on a warm cache.
 
-Runs are already short, so the first task is to record baseline timings. Caching stays only if it saves a clear share of the run time (at least a third of the slowest job); otherwise the change is dropped and the baseline recorded in the README.
+It did not. Seconds per job, baseline (task 1.1) against the first (cold) and the second (warm) run with the cache: `browser-tests` 70 to 84, 124 to 128, 131; `lint-test-backend` 20 to 21, 31 to 37, 30; `lint-test-frontend` 27 to 31, 36 to 44, 25. The restore worked (the logs show the cache restored and layers `CACHED`), but exporting and importing the large Playwright and Python layers costs more than rebuilding them, on a workflow that already takes one to two minutes. The change was reverted and the scripts call plain `docker build`.
 
-Measured locally with a fresh builder: a cold lint-and-test run took 21 s and a warm one 9.5 s with six steps cached. Two hazards shape the design. First, the key includes the ISO week and has no fallback key, so every job starts cold once a week; otherwise the `apt-get upgrade` layer from D4 would be served stale and the scan could stay red on an image that never picks up Debian fixes. Second, a cached `npm test` or `pytest` layer is not rerun when its inputs are unchanged, so re-running a job does not retest identical code.
+Two hazards found along the way, in case caching is tried again: a cached `apt-get upgrade` layer is served stale unless the cache key changes at least weekly, and a cached `npm test` or `pytest` layer is not rerun when its inputs are unchanged.
 
-*Alternatives:* `type=gha` cache (needs the runtime token exposed to the step, which means a third-party action); a registry cache (needs a package-write permission and secrets).
+*Alternatives not tried:* `type=gha` cache (needs the runtime token exposed to the step, which means a third-party action); a registry cache (needs a package-write permission and secrets).
 
 ## Risks / Trade-offs
 
@@ -65,7 +65,6 @@ Measured locally with a fresh builder: a cold lint-and-test run took 21 s and a 
 - **Dependabot noise** → grouping, a weekly schedule and an open-pull-request limit.
 - **CodeQL false positives** → they are triaged in the Security tab; a dismissal needs a reason there. No query suppressions are added up front.
 - **Pinned Trivy digest and action SHAs go stale** → Dependabot's `docker` and `github-actions` entries cover action SHAs. The Trivy digest in the script is not visible to Dependabot, so the README lists it as a manual pin.
-- **Cache poisoning or growth** → the cache is keyed on content hashes, only read-write on `main` and read-only on pull requests from forks (GitHub's default), and the old directory is replaced on each save.
 - **Settings are not in code** → the README records them, and a task verifies they are on.
 
 ## Migration Plan

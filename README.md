@@ -97,7 +97,7 @@ CI runs on GitHub Actions. The workflow is [`.github/workflows/ci.yml`](.github/
 | Build the production image | `ci/build-image.sh <version>` | `build-image` |
 | Browser tests (Chromium, Firefox, WebKit) | `ci/e2e.sh [playwright arguments]` | `browser-tests` |
 
-The workflow runs on pushes, pull requests, every Monday and by hand. It uses only actions published by GitHub (`checkout`, `upload-artifact`, `cache` and the CodeQL actions), each pinned to a commit.
+The workflow runs on pushes, pull requests, every Monday and by hand. It uses only actions published by GitHub (`checkout`, `upload-artifact` and the CodeQL actions), each pinned to a commit.
 
 To run a step yourself, you only need Docker. From the repository root (in Git Bash on Windows):
 
@@ -129,10 +129,6 @@ To scan locally, build an image and scan it (Docker only):
 sh ci/build-image.sh local
 sh ci/scan-image.sh ltkb-toolbox:local
 ```
-
-### Layer cache
-
-In CI each job keeps its Docker layer cache with `actions/cache` (`CI_CACHE_DIR`, see `dbuild` in `ci/env.sh`), keyed on the Dockerfile, `.env`, the lockfiles and the ISO week. The week in the key makes every job start cold once a week, so the OS package upgrade in the `runtime` stage is never served stale. Locally the variable is unset and the scripts run a plain `docker build`.
 
 ## Troubleshooting
 

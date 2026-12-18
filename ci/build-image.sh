@@ -8,4 +8,4 @@ if [ $# -ne 1 ] || [ -z "$1" ]; then
   exit 2
 fi
 
-dbuild image $BUILD_ARGS --build-arg APP_VERSION="$1" -t "ltkb-toolbox:$1" .
+docker build $BUILD_ARGS --build-arg APP_VERSION="$1" -t "ltkb-toolbox:$1" .
