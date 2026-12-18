@@ -57,6 +57,14 @@ RUN uv run ruff check . && uv run ruff format --check . && uv run pytest -q
 FROM python:${PYTHON_VERSION}-slim AS runtime
 ARG APP_VERSION=dev
 
+# Security fixes: the base image can lag behind Debian's patched packages, so upgrade them
+# here (ci/scan-image.sh fails the build on fixable HIGH and CRITICAL findings). The app does
+# not install anything at run time, so pip, whose vendored libraries the scan also flags, goes.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && python -m pip uninstall -y pip
+
 RUN useradd --system --uid 10001 --no-create-home app
 COPY --from=backend-runtime-deps /opt/venv /opt/venv
 WORKDIR /app

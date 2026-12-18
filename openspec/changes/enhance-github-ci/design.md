@@ -45,6 +45,8 @@ The failure policy is a decision, not a default: the scan is a gate, because a w
 
 Trivy downloads its vulnerability database from `ghcr.io`. This is CI only, sends no project data, and the app itself makes no new third-party call. Assumed acceptable under the third-party rule, which is about the app; the README will state it.
 
+The first scan of the existing image failed with 16 fixable HIGH findings, so the gate could not start green. Debian packages in the base image were behind Debian's fixes (fixed by `apt-get upgrade` in the `runtime` stage), and the rest were libraries vendored inside `pip`, which the runtime never uses (fixed by uninstalling pip there). A newer `python:3.13-slim` tag did not exist, so a version bump was not an option. The upgrade makes the image depend on the build date as well as `.env`; that is accepted for a security gate.
+
 *Alternatives:* `aquasecurity/trivy-action` (third-party action, breaks the GitHub-owned rule); Docker Scout or Grype (same trade-off, no advantage here).
 
 ### D5. Layer caching is optional and must earn its place
