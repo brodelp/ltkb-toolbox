@@ -23,7 +23,7 @@ All of this work belongs to the DILI Score tool and ships on its own. Commands r
 
 - [x] 4.1 Add `/dili-score` to `e2e/tests/a11y.spec.ts` in four states: empty, all three fields valid, an invalid dose (`-5`), and a shown result; verify `ci/e2e.sh` reports no WCAG 2.1 AA violations for each
 - [x] 4.2 Add `e2e/tests/dili-score.spec.ts` for the acceptance criteria in a real browser: the three worked examples, doses `0`/`0.0`/`-5` keeping Submit disabled, Enter calculating without a reload, edits returning to pending, the mouse wheel over a focused dose leaving `100` unchanged (DS-14), reload clearing everything, no network request on submit (DS-17), nothing in cookies, storage or the URL (DS-18), and the citation link's address, `target` and `rel` (DS-15); verify `ci/e2e.sh` passes, and that the existing same-origin and keyboard tests also pass with the tool registered
-- [ ] 4.3 Work through `docs/accessibility-checklist.md` for the page with one screen reader and browser pair, including keyboard order, focus visibility, invalid-field announcements, the result being announced without moving focus, and a 320 px wide window; verify by recording the pair used and any item that does not apply, with the reason, under Workflow follow-up below
+- [x] 4.3 Work through `docs/accessibility-checklist.md` for the page with one screen reader and browser pair, including keyboard order, focus visibility, invalid-field announcements, the result being announced without moving focus, and a 320 px wide window; verify by recording the pair used and any item that does not apply, with the reason, under Workflow follow-up below
 
 ## 5. Integration
 
@@ -39,7 +39,7 @@ All of this work belongs to the DILI Score tool and ships on its own. Commands r
 
 ## Workflow follow-up
 
-- Record the accessibility checklist result from 4.3 here.
+- 4.3, 2026-12-22: manual pass by the user with NVDA and Firefox (versions not recorded). Keyboard navigation, screen reader announcements, 200% zoom and a 320 px wide window all pass. Not applicable: drawings and plots (the tool has no canvas or chart).
 - 3.3, 2026-12-18: the owner approved updating `dili-score/SPEC.md`. It now has DS-03's negative-score rule, DS-07's three states (and the matching rows of the errors table) and DS-20 to DS-22, with the same 22 IDs as the delta spec.
 - 3.1: `Page.tsx` is written, but `Page.test.tsx` is not. Writing it was stopped in this session, so the user will write it. Until then the page is covered by the browser tests in 4.1 and 4.2, and 3.1 stays unticked.
 - Open a pull request; archive this change after review and merge.
