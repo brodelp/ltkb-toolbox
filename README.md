@@ -40,7 +40,7 @@ docker compose -f compose.dev.yaml exec workspace sh -c "cd backend && uv run ru
 
 ### Browser tests
 
-These run Chromium, Firefox and WebKit in the official Playwright image, against the production serving path (FastAPI, strict content policy) with fixture tools. Edge is covered by the Chromium run.
+These run Chromium, Firefox and WebKit in the official Playwright image, against the production serving path (FastAPI, strict content policy), with the real tools plus fixture tools that exist only in this build. Edge is covered by the Chromium run.
 
 ```
 docker compose -f compose.dev.yaml exec workspace sh -c "cd frontend && npm run build:e2e"
@@ -107,11 +107,11 @@ To run a step yourself, you only need Docker. From the repository root (in Git B
 ```
 sh ci/lint-test.sh                          # lint and unit tests, frontend and backend
 sh ci/build-image.sh local                  # builds ltkb-toolbox:local
-sh ci/e2e.sh                                # all 78 browser tests
+sh ci/e2e.sh                                # all browser tests
 sh ci/e2e.sh --project=chromium             # arguments go to "playwright test"
 ```
 
-`ci/e2e.sh` builds the production image with the fixture tools and fixture data, starts it on a private Docker network, runs the tests in the Playwright image, and removes everything afterwards. Nothing is bind-mounted, so it also works on Docker-in-Docker runners. On a failure it prints the app log and copies Playwright's results to `ci-results/` (ignored by git). Playwright retries a failed test once in CI and reports one that then passes as flaky.
+`ci/e2e.sh` builds the production image with the real tools, the fixture tools and fixture data, starts it on a private Docker network, runs the tests in the Playwright image, and removes everything afterwards. Nothing is bind-mounted, so it also works on Docker-in-Docker runners. On a failure it prints the app log and copies Playwright's results to `ci-results/` (ignored by git). Playwright retries a failed test once in CI and reports one that then passes as flaky.
 
 `ci/lint-test.sh` and `ci/e2e.sh` first run `ci/check-versions.sh`, which takes seconds. It fails when a base image in a `FROM` line has no digest, when one image is pinned differently in two Dockerfiles, or when the Playwright image's tag is not `v<version>-noble` for the `@playwright/test` version in `e2e/package.json`. Run it on its own with `sh ci/check-versions.sh`. To find the digest for a new tag, run `docker buildx imagetools inspect <image:tag>`.
 

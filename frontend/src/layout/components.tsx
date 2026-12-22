@@ -1,5 +1,15 @@
 import type { ReactNode } from 'react'
 
+// Form building blocks, so a tool imports all layout components from here.
+export {
+  ExternalLink,
+  Form,
+  SelectField,
+  SubmitButton,
+  TextField,
+} from './forms'
+export type { FieldStatus } from './forms'
+
 /** A tool's page: a heading and its content. Tools build pages from this. */
 export function Page({
   title,

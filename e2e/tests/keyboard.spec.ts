@@ -21,17 +21,26 @@ test('the first Tab stop is the skip link, and it works', async ({ page }) => {
 test('navigation links come next, in order', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('main')).toBeVisible()
+  // Real tools are listed too, so check the fixture tools by name, in order,
+  // and that Tab visits every navigation link in the order shown.
+  const navLinks = (
+    await page.getByRole('navigation', { name: 'Tools' }).getByRole('link').allTextContents()
+  ).map((text) => text.trim())
+  expect(navLinks[0]).toBe('Tool list')
+  expect(navLinks.filter((n) => ['Example', 'Data tool', 'Broken data'].includes(n))).toEqual([
+    'Example',
+    'Data tool',
+    'Broken data',
+  ])
   const seen: string[] = []
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 2 + navLinks.length; i++) {
     await page.keyboard.press('Tab')
     seen.push(await focusedText(page))
   }
   expect(seen).toEqual([
     'Skip to main content',
     expect.stringContaining('LTKB Toolbox'),
-    'Tool list',
-    'Example',
-    'Data tool',
+    ...navLinks,
   ])
 })
 
