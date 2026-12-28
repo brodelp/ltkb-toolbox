@@ -1925,3 +1925,84 @@ describe('the references (RO-65)', () => {
     )
   })
 })
+
+describe('no state beyond the page (RO-66)', () => {
+  async function useThePage(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Mine')
+    await user.type(
+      screen.getByRole('textbox', { name: 'Daily dose (mg)' }),
+      '30',
+    )
+    await user.type(screen.getByRole('textbox', { name: 'logP' }), '-2')
+    await user.click(screen.getByRole('button', { name: 'GO' }))
+    const doseBox = screen.getByRole('textbox', {
+      name: 'Threshold daily dose (mg)',
+    })
+    await user.clear(doseBox)
+    await user.type(doseBox, '50')
+    const logPBox = screen.getByRole('textbox', { name: 'Threshold logP' })
+    await user.clear(logPBox)
+    await user.type(logPBox, '1')
+    await user.click(screen.getByRole('button', { name: 'Set thresholds' }))
+    await user.click(
+      screen.getByRole('button', { name: /^Highlight\s?drug1$/ }),
+    )
+    await user.click(toggle())
+  }
+
+  it('returns to the default state on a reload, after drugs and thresholds were added and moved', async () => {
+    const first = await loaded()
+    const user = userEvent.setup()
+    const defaults = {
+      scene: { x: lastScene().thresholdX, y: lastScene().thresholdY },
+      rows: tableRows().map((r) => r.region),
+    }
+    await useThePage(user)
+    expect(lastScene().thresholdX).toBeCloseTo(Math.log10(50))
+    expect(userRows()).toHaveLength(1)
+    expect(lastOverlay().rings.length).toBeGreaterThan(0)
+
+    // A reload is a new page: the old one is gone and a new one is made.
+    first.unmount()
+    await loaded()
+
+    expect(lastScene().thresholdX).toBe(defaults.scene.x)
+    expect(lastScene().thresholdY).toBe(defaults.scene.y)
+    expect(lastScene().userDrugs).toEqual([])
+    expect(lastOverlay().rings).toEqual([])
+    expect(tableRows().map((r) => r.region)).toEqual(defaults.rows)
+    expect(userRows()).toEqual([])
+    expect(toggle()).toHaveTextContent('Move thresholds (locked)')
+    for (const label of [
+      'Name',
+      'Daily dose (mg)',
+      'logP',
+      'Threshold daily dose (mg)',
+      'Threshold logP',
+    ])
+      expect(screen.getByRole('textbox', { name: label })).toHaveValue(
+        label.startsWith('Threshold')
+          ? label.endsWith('(mg)')
+            ? '100'
+            : '3'
+          : '',
+      )
+  })
+
+  it('writes nothing to localStorage or sessionStorage, or to the address, however it is used', async () => {
+    localStorage.clear()
+    sessionStorage.clear()
+    const writes = vi.spyOn(Storage.prototype, 'setItem')
+    const before = window.location.href
+    await loaded()
+    await useThePage(userEvent.setup())
+    await userEvent.setup().click(screen.getByRole('button', { name: 'RESET' }))
+
+    expect(writes).not.toHaveBeenCalled()
+    expect(localStorage).toHaveLength(0)
+    expect(sessionStorage).toHaveLength(0)
+    expect(document.cookie).toBe('')
+    expect(window.location.href).toBe(before)
+    expect(window.history.length).toBe(1)
+  })
+})
