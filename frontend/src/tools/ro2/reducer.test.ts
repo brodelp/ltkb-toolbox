@@ -409,3 +409,56 @@ describe('RESET (RO-61)', () => {
     expect(r).toEqual(initialState)
   })
 })
+
+describe('editing a field clears its own message (ruling R22)', () => {
+  const rejected = run(
+    initialState,
+    { type: 'input', field: 'dose', value: 'abc' },
+    { type: 'input', field: 'logP', value: 'xyz' },
+    { type: 'go' },
+    { type: 'typeThresholds', dose: 'abc', logP: 'xyz' },
+  )
+
+  it('starts with all four messages showing', () => {
+    expect(rejected.messages).toMatchObject({
+      dose: MSG_DOSE_INVALID,
+      logP: MSG_LOGP_INVALID,
+      thresholdDose: MSG_THRESHOLD_DOSE_INVALID,
+      thresholdLogP: MSG_THRESHOLD_LOGP_INVALID,
+    })
+  })
+
+  it.each([
+    ['dose', 'dose'],
+    ['logP', 'logP'],
+    ['thresholdDose', 'thresholdDose'],
+    ['thresholdLogP', 'thresholdLogP'],
+  ] as const)('editing %s clears that message and no other', (field, key) => {
+    const s = run(rejected, { type: 'input', field, value: '5' })
+    expect(s.messages[key]).toBeUndefined()
+    for (const other of [
+      'dose',
+      'logP',
+      'thresholdDose',
+      'thresholdLogP',
+    ] as const) {
+      if (other !== key)
+        expect(s.messages[other]).toBe(rejected.messages[other])
+    }
+    expect(s.inputs[field]).toBe('5')
+  })
+
+  it('leaves the note about the last drug alone', () => {
+    const s = run(add(initialState, '0.0001', '2'), {
+      type: 'input',
+      field: 'dose',
+      value: '5',
+    })
+    expect(s.messages.note).toBe(MSG_OUT_OF_RANGE)
+  })
+
+  it('does not touch messages when the name is edited', () => {
+    const s = run(rejected, { type: 'input', field: 'name', value: 'x' })
+    expect(s.messages).toEqual(rejected.messages)
+  })
+})

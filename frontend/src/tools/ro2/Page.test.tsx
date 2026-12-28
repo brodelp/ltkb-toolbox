@@ -116,7 +116,9 @@ describe('page and startup (RO-31)', () => {
     expect(lastScene()).toMatchObject({ thresholdX: 2, thresholdY: 3 })
     const at = T.toPixel(2, 3)
     expect(lastOverlay().crosshair).toEqual({ px: at.px, py: at.py })
-    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    // The live region stays and is emptied: one inserted already holding text
+    // is not reliably announced.
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
   })
 
   it('sizes the canvases from the container and the device pixel ratio', async () => {
@@ -586,6 +588,7 @@ describe('typed thresholds (RO-36, RO-72)', () => {
     await user.type(doseField(), '50')
     await user.click(apply())
     expect(doseField()).not.toHaveAttribute('aria-invalid')
+    expect(doseField()).toHaveAccessibleDescription('In mg, above zero.')
     expect(lastScene().thresholdX).toBe(Math.log10(50))
   })
 
@@ -1106,5 +1109,266 @@ describe('RESET (RO-61)', () => {
     expect(screen.getByRole('tooltip')).toHaveTextContent('Second(DD=40')
     await user.click(reset())
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+  })
+})
+
+describe('a dataset that cannot be loaded (RO-03)', () => {
+  const ERROR = /could not be loaded/i
+  const click = (el: Element, px: number, py: number) =>
+    fireEvent.click(el, { clientX: px, clientY: py })
+
+  /** Render with the request failing, and let the failure arrive. */
+  async function failed(
+    fetchImpl: () => Promise<unknown> = () =>
+      Promise.reject(new Error('network down')),
+  ) {
+    vi.stubGlobal('fetch', vi.fn(fetchImpl))
+    const utils = render(<Ro2Page />)
+    await act(async () => undefined)
+    const canvases = utils.container.querySelectorAll('canvas')
+    return { ...utils, base: canvases[0], overlay: canvases[1] }
+  }
+
+  it('says in visible text that the data could not be loaded, and stops saying it is loading', async () => {
+    await failed()
+    expect(screen.getByRole('status')).toHaveTextContent(ERROR)
+    expect(screen.getByRole('status')).not.toHaveTextContent(/^loading/i)
+    expect(screen.getByRole('status')).toBeVisible()
+  })
+
+  it.each([
+    ['an HTTP error status', () => Promise.resolve({ ok: false, status: 500 })],
+    [
+      'a body that is not the dataset',
+      () => Promise.resolve({ ok: true, json: async () => ({ nothing: 1 }) }),
+    ],
+  ])('says the same for %s', async (_name, impl) => {
+    await failed(impl)
+    expect(screen.getByRole('status')).toHaveTextContent(ERROR)
+  })
+
+  it('changes the text of one live region rather than inserting a new one', async () => {
+    let rejectFetch: (e: Error) => void = () => undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise((_, reject) => {
+            rejectFetch = reject
+          }),
+      ),
+    )
+    render(<Ro2Page />)
+    const region = screen.getByRole('status')
+    expect(region).toHaveTextContent(/loading/i)
+    await act(async () => rejectFetch(new Error('down')))
+    expect(screen.getByRole('status')).toBe(region)
+    expect(region).toHaveTextContent(ERROR)
+  })
+
+  it('keeps the two threshold lines at dose 100 mg and logP 3, with no points', async () => {
+    await failed()
+    expect(lastScene()).toMatchObject({ thresholdX: 2, thresholdY: 3 })
+    expect(lastScene().points).toHaveLength(0)
+    expect(lastScene().userDrugs).toHaveLength(0)
+  })
+
+  it('leaves the crosshair unlocked, following the pointer (the opposite of a normal load)', async () => {
+    const { overlay } = await failed()
+    expect(toggle()).toHaveAttribute('aria-pressed', 'true')
+    expect(toggle()).toHaveTextContent('Move thresholds (unlocked)')
+    expect(lastOverlay().crosshair).toBeNull() // no pointer yet
+    move(overlay, 300, 200)
+    expect(lastOverlay().crosshair).toEqual({ px: 300, py: 200 })
+    move(overlay, 450, 120)
+    expect(lastOverlay().crosshair).toEqual({ px: 450, py: 120 })
+    fireEvent.mouseLeave(overlay)
+    expect(lastOverlay().crosshair).toBeNull()
+  })
+
+  it('a normal load, by contrast, locks the crosshair and ignores the pointer', async () => {
+    const { overlay } = await loaded()
+    expect(toggle()).toHaveAttribute('aria-pressed', 'false')
+    move(overlay, 300, 200)
+    const at = T.toPixel(2, 3)
+    expect(lastOverlay().crosshair).toEqual({ px: at.px, py: at.py })
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  })
+
+  it('still lets the user set thresholds with a click and add a drug', async () => {
+    const { overlay } = await failed()
+    click(overlay, 313.3, 271.7)
+    expect(lastScene().thresholdX).not.toBe(2)
+    // A click locks, as anywhere: the crosshair then sits at the new thresholds.
+    expect(toggle()).toHaveAttribute('aria-pressed', 'false')
+    const at = T.toPixel(lastScene().thresholdX, lastScene().thresholdY)
+    expect(lastOverlay().crosshair).toEqual({ px: at.px, py: at.py })
+    const user = userEvent.setup()
+    await user.type(
+      screen.getByRole('textbox', { name: 'Daily dose (mg)' }),
+      '30',
+    )
+    await user.type(screen.getByRole('textbox', { name: 'logP' }), '-2')
+    await user.click(screen.getByRole('button', { name: 'GO' }))
+    expect(lastScene().userDrugs).toHaveLength(1)
+    move(overlay, 400, 300) // hover and clicks on an empty dataset do not throw
+    click(overlay, 400, 300)
+    expect(screen.getByRole('status')).toHaveTextContent(ERROR)
+  })
+})
+
+describe("a failed action leaves the user's work in place (RO-72)", () => {
+  const nameField = () => screen.getByRole('textbox', { name: 'Name' })
+  const doseField = () =>
+    screen.getByRole('textbox', { name: 'Daily dose (mg)' })
+  const logPField = () => screen.getByRole('textbox', { name: 'logP' })
+  const tDose = () =>
+    screen.getByRole('textbox', { name: 'Threshold daily dose (mg)' })
+  const tLogP = () => screen.getByRole('textbox', { name: 'Threshold logP' })
+  const go = () => screen.getByRole('button', { name: 'GO' })
+  const setT = () => screen.getByRole('button', { name: 'Set thresholds' })
+  const retype = async (
+    user: ReturnType<typeof userEvent.setup>,
+    field: HTMLElement,
+    value: string,
+  ) => {
+    await user.clear(field)
+    if (value) await user.type(field, value)
+  }
+
+  /** A valid drug, a ring on it, and moved thresholds: the work to protect. */
+  async function validWork() {
+    const utils = await loaded()
+    const user = userEvent.setup()
+    await retype(user, nameField(), 'Mine')
+    await retype(user, doseField(), '30')
+    await retype(user, logPField(), '-2')
+    await user.click(go())
+    const p = T.toPixel(Math.log10(30), -2)
+    fireEvent.click(utils.overlay, { clientX: p.px, clientY: p.py })
+    await retype(user, tDose(), '250')
+    await retype(user, tLogP(), '1.4')
+    await user.click(setT())
+    return { ...utils, user }
+  }
+
+  it('GO with a bad dose and a bad logP together: both messages, nothing moves', async () => {
+    const { user } = await validWork()
+    const scene = lastScene()
+    const rings = lastOverlay().rings
+    expect(rings).toHaveLength(1)
+    await retype(user, nameField(), 'Second')
+    await retype(user, doseField(), 'abc')
+    await retype(user, logPField(), 'xyz')
+    await user.click(go())
+    expect(doseField()).toHaveAccessibleDescription(
+      'Daily dose must be a number above zero.',
+    )
+    expect(logPField()).toHaveAccessibleDescription('logP must be a number.')
+    expect(doseField()).toHaveAttribute('aria-invalid', 'true')
+    expect(logPField()).toHaveAttribute('aria-invalid', 'true')
+    expect(lastScene()).toBe(scene)
+    expect(lastScene().userDrugs).toHaveLength(1)
+    expect(lastOverlay().rings).toEqual(rings)
+    expect(screen.getAllByRole('listitem')).toHaveLength(1)
+    expect(nameField()).toHaveValue('Second')
+    expect(doseField()).toHaveValue('abc')
+    expect(logPField()).toHaveValue('xyz')
+    expect(lastScene().thresholdX).toBe(Math.log10(250))
+    expect(toggle()).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('setting thresholds with a bad dose and a bad logP together: both messages, nothing moves', async () => {
+    const { user } = await validWork()
+    const scene = lastScene()
+    const rings = lastOverlay().rings
+    await retype(user, tDose(), 'abc')
+    await retype(user, tLogP(), 'xyz')
+    await user.click(setT())
+    expect(tDose()).toHaveAccessibleDescription(
+      'Threshold dose must be a number above zero.',
+    )
+    expect(tLogP()).toHaveAccessibleDescription(
+      'Threshold logP must be a number.',
+    )
+    expect(tDose()).toHaveAttribute('aria-invalid', 'true')
+    expect(tLogP()).toHaveAttribute('aria-invalid', 'true')
+    expect(lastScene()).toBe(scene)
+    expect(lastScene().userDrugs).toHaveLength(1)
+    expect(lastOverlay().rings).toEqual(rings)
+    expect(tDose()).toHaveValue('abc')
+    expect(tLogP()).toHaveValue('xyz')
+    expect(doseField()).toHaveValue('30') // the drug form is untouched
+  })
+
+  it('keeps everything, with the message beside the logP, for GO with a logP of abc', async () => {
+    const { user } = await validWork()
+    await retype(user, logPField(), 'abc')
+    await user.click(go())
+    expect(logPField()).toHaveAccessibleDescription('logP must be a number.')
+    expect(doseField()).not.toHaveAttribute('aria-invalid')
+    expect(lastScene().userDrugs).toHaveLength(1)
+    expect(lastOverlay().rings).toHaveLength(1)
+    expect(doseField()).toHaveValue('30')
+    expect(nameField()).toHaveValue('Mine')
+  })
+
+  it('also holds on a page whose data failed to load', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.reject(new Error('down'))),
+    )
+    render(<Ro2Page />)
+    await act(async () => undefined)
+    const user = userEvent.setup()
+    await retype(user, doseField(), '30')
+    await retype(user, logPField(), '-2')
+    await user.click(go())
+    await retype(user, logPField(), 'abc')
+    await user.click(go())
+    expect(lastScene().userDrugs).toHaveLength(1)
+    expect(doseField()).toHaveValue('30')
+    expect(logPField()).toHaveValue('abc')
+    expect(logPField()).toHaveAccessibleDescription('logP must be a number.')
+    expect(screen.getByRole('status')).toHaveTextContent(/could not be loaded/i)
+  })
+
+  describe('a corrected field stops being reported as invalid (ruling R22)', () => {
+    it('drops the message and aria-invalid of the field being edited, and only that one', async () => {
+      await loaded()
+      const user = userEvent.setup()
+      await retype(user, doseField(), 'abc')
+      await retype(user, logPField(), 'xyz')
+      await user.click(go())
+      await user.type(doseField(), '5')
+      expect(doseField()).not.toHaveAttribute('aria-invalid')
+      expect(doseField()).toHaveAccessibleDescription('In mg, above zero.')
+      expect(logPField()).toHaveAttribute('aria-invalid', 'true')
+      expect(logPField()).toHaveAccessibleDescription('logP must be a number.')
+    })
+
+    it('does the same for the threshold fields', async () => {
+      await loaded()
+      const user = userEvent.setup()
+      await retype(user, tDose(), 'abc')
+      await retype(user, tLogP(), 'xyz')
+      await user.click(setT())
+      await user.type(tLogP(), '1')
+      expect(tLogP()).not.toHaveAttribute('aria-invalid')
+      expect(tLogP()).toHaveAccessibleDescription('Any number.')
+      expect(tDose()).toHaveAttribute('aria-invalid', 'true')
+    })
+
+    it('clears a threshold message when a click on the plot sets the thresholds, though no field was edited', async () => {
+      const { overlay } = await loaded()
+      const user = userEvent.setup()
+      await retype(user, tDose(), 'abc')
+      await user.click(setT())
+      expect(tDose()).toHaveAttribute('aria-invalid', 'true')
+      await user.click(toggle())
+      fireEvent.click(overlay, { clientX: 313.3, clientY: 271.7 })
+      expect(tDose()).not.toHaveAttribute('aria-invalid')
+      expect(tDose()).toHaveAccessibleDescription('In mg, above zero.')
+    })
   })
 })

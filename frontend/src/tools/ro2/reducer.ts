@@ -163,6 +163,12 @@ export function reducer(state: State, action: Action): State {
       return {
         ...state,
         inputs: { ...state.inputs, [action.field]: action.value },
+        // Editing a field withdraws that field's own rejection: once the user
+        // is correcting it, it must not go on being announced as invalid.
+        messages:
+          action.field === 'name'
+            ? state.messages
+            : { ...state.messages, [action.field]: undefined },
       }
 
     case 'go': {

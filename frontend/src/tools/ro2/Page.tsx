@@ -34,9 +34,11 @@ import { DEFAULT_DRUG_NAME, initialState, reducer } from './reducer'
 /** The plot's height as a share of its width. */
 const ASPECT = 0.625
 const NO_POINTS: Ro2Data['plotted'] = []
+const MSG_DATA_FAILED =
+  'The drug data could not be loaded. The plot shows the threshold lines only; reload the page to try again.'
 
 /** Where the crosshair is drawn, derived and never stored (RO-28, RO-29):
- * locked, it sits at the thresholds, once data has arrived (RO-31); unlocked,
+ * locked, it sits at the thresholds, once data has arrived (RO-31) or failed; unlocked,
  * at the last pointer position clamped to the grid, or nowhere once the
  * pointer has left. */
 function crosshairAt(
@@ -65,6 +67,7 @@ function crosshairAt(
 export default function Ro2Page() {
   const [state, dispatch] = useReducer(reducer, initialState)
   const [data, setData] = useState<Ro2Data | null>(null)
+  const [failed, setFailed] = useState(false)
   const [size, setSize] = useState<PlotSize | null>(null)
   const [pointer, setPointer] = useState<CrosshairPosition | null>(null)
   // Where the pointer last was on the plot, for hover. The hover itself is
@@ -77,15 +80,21 @@ export default function Ro2Page() {
   const overlayRef = useRef<HTMLCanvasElement>(null)
   const rendererRef = useRef<Renderer | null>(null)
 
-  // The dataset, once, on mount. A failed request is task 5.8's concern; until
-  // then the page keeps showing its loading state.
+  // The dataset, once, on mount. A failed request is shown, and the crosshair
+  // is left unlocked (RO-03): with no data there is nothing to lock onto, so the
+  // user can still move the thresholds. This is the opposite of a normal load,
+  // which locks (RO-31).
   useEffect(() => {
     let cancelled = false
     fetchRo2Drugs().then(
       (drugs) => {
         if (!cancelled) setData(buildRo2Data(drugs))
       },
-      () => undefined,
+      () => {
+        if (cancelled) return
+        setFailed(true)
+        dispatch({ type: 'unlock' })
+      },
     )
     return () => {
       cancelled = true
@@ -180,12 +189,29 @@ export default function Ro2Page() {
     if (!renderer || !size) return
     renderer.setOverlay({
       crosshair: t
-        ? crosshairAt(t, loaded, locked, thresholdX, thresholdY, pointer)
+        ? crosshairAt(
+            t,
+            loaded || failed,
+            locked,
+            thresholdX,
+            thresholdY,
+            pointer,
+          )
         : null,
       // The hover ring is added to the permanent ones, never in place of them.
       rings: hover ? [...rings, hover.ring] : rings,
     })
-  }, [size, loaded, locked, thresholdX, thresholdY, pointer, rings, hover])
+  }, [
+    size,
+    loaded,
+    failed,
+    locked,
+    thresholdX,
+    thresholdY,
+    pointer,
+    rings,
+    hover,
+  ])
 
   function onMouseMove(event: MouseEvent<HTMLCanvasElement>) {
     const rect = event.currentTarget.getBoundingClientRect()
@@ -232,7 +258,11 @@ export default function Ro2Page() {
       >
         {locked ? 'Move thresholds (locked)' : 'Move thresholds (unlocked)'}
       </ToggleButton>
-      {!loaded && <p role="status">Loading the drug data</p>}
+      {/* Always rendered, its text changed: a live region inserted already
+          holding text is not reliably announced. */}
+      <p role="status">
+        {loaded ? '' : failed ? MSG_DATA_FAILED : 'Loading the drug data'}
+      </p>
       <PlotCanvases
         containerRef={containerRef}
         baseRef={baseRef}
