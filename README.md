@@ -89,7 +89,7 @@ docker compose restart toolbox
 
 The app reads data once at start, so a replaced dataset only shows after a restart. If a declared file is missing, the app logs which dataset it is, `/api/health` answers 503, and the tool shows a plain message in place of its page.
 
-The RO2 dataset (`data/ro2.json`) is declared with the date `unknown`. The export date is not recorded anywhere, and a guessed date would look authoritative to every visitor, so the real one is pending from whoever maintains the source export. When the data is replaced, supply it by editing the `date` field of the `ro2` entry in `data/manifest.json`.
+The RO2 dataset (`data/ro2.json`) is declared in `data/manifest.json` as the `ro2` dataset and is served to the tool at `/api/ro2/drugs`. It is declared with the date `unknown`. The export date is not recorded anywhere, and a guessed date would look authoritative to every visitor, so the real one is pending from whoever maintains the source export. When the data is replaced, supply it by editing the `date` field of the `ro2` entry in `data/manifest.json`.
 
 ## Continuous integration
 

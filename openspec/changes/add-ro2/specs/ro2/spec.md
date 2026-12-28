@@ -4,6 +4,8 @@
 
 The Rule-of-Two (RO2) tool lets researchers and reviewers explore how a drug's daily dose and lipophilicity relate to its drug-induced liver injury concern, by plotting about 500 LTKB drugs against movable Rule-of-Two thresholds and letting a user place a hypothetical drug among them.
 
+The source spec's drug detail links are not part of this tool. Requirements RO-48 (open the detail page in a new tab when a locked point is clicked), RO-49 (a configurable detail-page address) and RO-50 (a user drug opens nothing) are withdrawn, because the toolbox has no drug detail page. Clicking a point keeps its highlight ring and opens nothing. The IDs are retired and not reused.
+
 ## ADDED Requirements
 
 ### Requirement: RO-01 (Must) Missing values
