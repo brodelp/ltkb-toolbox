@@ -1,4 +1,16 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import {
+  ASPECT,
+  LEGEND_MARKER_BOX,
+  LEGEND_MOST_TOP,
+  LEGEND_NO_TOP,
+  MARGIN,
+  TEXT_CALLS_PER_DRAW,
+  geometry,
+  pos,
+  settledGeometry,
+  type Geometry,
+} from './ro2-plot'
 
 // RO2 acceptance criteria (ro2/SPEC.md section 9 and the add-ro2 delta spec),
 // run in a real browser against the built app and the fixture dataset
@@ -17,12 +29,6 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 // click opens nothing.
 
 type RGB = [number, number, number]
-
-const MARGIN = { left: 56, right: 16, top: 16, bottom: 48 }
-const X_MIN = -3
-const X_MAX = 5.8
-const Y_MIN = -10
-const Y_MAX = 10
 
 // The colours the page draws with (frontend/src/tools/ro2/plot.ts).
 const THRESHOLD: RGB = [27, 27, 27]
@@ -52,42 +58,6 @@ const tooltip = (page: Page) => page.getByRole('tooltip')
 const cellsIn = (page: Page, text: string) =>
   page.getByRole('cell', { name: text, exact: true })
 const IN_REGION = 'In the high-risk region'
-
-/** The plot's geometry in CSS pixels, as the page computes it (plot.ts). */
-interface Geometry {
-  width: number
-  height: number
-  at(logDose: number, logp: number): { px: number; py: number }
-  fromPixel(px: number, py: number): { x: number; y: number }
-  grid: { left: number; right: number; top: number; bottom: number }
-}
-
-async function geometry(page: Page): Promise<Geometry> {
-  const box = await overlay(page).boundingBox()
-  if (!box) throw new Error('the plot has no box')
-  const { width, height } = box
-  const grid = {
-    left: MARGIN.left,
-    right: width - MARGIN.right,
-    top: MARGIN.top,
-    bottom: height - MARGIN.bottom,
-  }
-  const gw = grid.right - grid.left
-  const gh = grid.bottom - grid.top
-  return {
-    width,
-    height,
-    grid,
-    at: (x, y) => ({
-      px: grid.left + ((x - X_MIN) / (X_MAX - X_MIN)) * gw,
-      py: grid.top + ((Y_MAX - y) / (Y_MAX - Y_MIN)) * gh,
-    }),
-    fromPixel: (px, py) => ({
-      x: X_MIN + ((px - grid.left) / gw) * (X_MAX - X_MIN),
-      y: Y_MAX - ((py - grid.top) / gh) * (Y_MAX - Y_MIN),
-    }),
-  }
-}
 
 interface Rect {
   x: number
@@ -188,8 +158,6 @@ async function ringNear(page: Page, g: Geometry, x: number, y: number, rgb: RGB)
   const { px, py } = g.at(x, y)
   return countColor(page, 1, { x: px - 14, y: py - 14, w: 28, h: 28 }, rgb, 30)
 }
-
-const pos = (p: { px: number; py: number }) => ({ x: p.px, y: p.py })
 
 /** Move to a point in data space, scrolling it into view first. */
 async function hoverData(page: Page, x: number, y: number) {
@@ -327,10 +295,10 @@ test('AC2 the fixture loads: 9 drugs, 5 Most-DILI and 4 No-DILI, the excluded 3 
   // The legend: a Most-DILI marker above a No-DILI marker, in the grid's top-left corner.
   const { left, top } = g.grid
   expect(
-    await countColor(page, 0, { x: left + 8, y: top + 8, w: 8, h: 8 }, MOST, 50, 200),
+    await countColor(page, 0, { x: left + LEGEND_MARKER_BOX.offset, y: top + LEGEND_MOST_TOP, w: LEGEND_MARKER_BOX.size, h: LEGEND_MARKER_BOX.size }, MOST, 50, 200),
   ).toBeGreaterThan(8)
   expect(
-    await countColor(page, 0, { x: left + 8, y: top + 30, w: 8, h: 8 }, NO, 50, 200),
+    await countColor(page, 0, { x: left + LEGEND_MARKER_BOX.offset, y: top + LEGEND_NO_TOP, w: LEGEND_MARKER_BOX.size, h: LEGEND_MARKER_BOX.size }, NO, 50, 200),
   ).toBeGreaterThan(8)
 
   // The locked state is in text and in aria-pressed.
@@ -423,7 +391,8 @@ test('AC6 unlock, the crosshair follows, a click moves the thresholds and locks 
   // Locked: the pointer does not move the crosshair; a click on empty space does nothing.
   const far = g.at(4.2, -6)
   await overlay(page).hover({ position: pos(far) })
-  await page.waitForTimeout(100)
+  // Two animation frames: the renderer draws on the next one, so by now it has drawn or never will.
+  await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))))
   expect(await crosshairColumn(page, g, far.px)).toBeLessThan(NO_LINE)
   await overlay(page).click({ position: pos(far) })
   await expect(thresholdDose(page)).toHaveValue('100')
@@ -484,6 +453,20 @@ test('AC5 (withdrawn) clicking a point rings it, keeps the lock, and opens no pa
   expect(popups).toEqual([])
 })
 
+/** The user colour in a small window centred on a point offset from `at`. */
+const userNear = (page: Page, at: { px: number; py: number }, dx: number, dy: number) =>
+  countColor(page, 0, { x: at.px + dx - 0.5, y: at.py + dy - 0.5, w: 1, h: 1 }, USER, 50, 200)
+
+/** A diamond, not a circle: the user colour is at the centre but not 3.2 px along
+ * any diagonal, where a circle of radius 5 is filled (4.5 px from the centre) and
+ * a diamond is already in its white outline (its edge is at |dx| + |dy| = 5.25). */
+async function expectDiamond(page: Page, at: { px: number; py: number }) {
+  expect(await userNear(page, at, 0, 0), 'centre').toBeGreaterThan(0)
+  for (const [dx, dy] of [[3.2, 3.2], [-3.2, 3.2], [3.2, -3.2], [-3.2, -3.2]]) {
+    expect(await userNear(page, at, dx, dy), `diagonal ${dx},${dy}`).toBe(0)
+  }
+}
+
 test('AC7 GO adds a diamond inside and outside the region; an empty name gives NewDrug', async ({
   page,
 }) => {
@@ -501,9 +484,7 @@ test('AC7 GO adds a diamond inside and outside the region; an empty name gives N
   await hoverData(page, Math.log10(500), 4.5)
   await expect(tooltip(page)).toHaveText('X(DD=500 mg, logP=4.5)')
   const a = g.at(Math.log10(500), 4.5)
-  expect(
-    await countColor(page, 0, { x: a.px - 2, y: a.py - 2, w: 4, h: 4 }, USER, 50, 200),
-  ).toBeGreaterThan(4)
+  await expectDiamond(page, a)
 
   // Outside the region, with the name left empty.
   await name(page).fill('')
@@ -521,9 +502,7 @@ test('AC7 GO adds a diamond inside and outside the region; an empty name gives N
   // GO again: both diamonds stay, and a third is added.
   await go(page).click()
   await expect(page.getByText('12 rows', { exact: true })).toBeVisible()
-  expect(
-    await countColor(page, 0, { x: a.px - 2, y: a.py - 2, w: 4, h: 4 }, USER, 50, 200),
-  ).toBeGreaterThan(4)
+  await expectDiamond(page, a)
 })
 
 test('AC8 an out-of-range drug is not drawn; non-numeric input is rejected with a message', async ({
@@ -825,8 +804,8 @@ async function expectDrawnAt(page: Page, g: Geometry) {
   expect(outside[3]).toBe(0)
   // The legend, in the grid's top-left corner.
   const { left, top } = g.grid
-  expect(await countColor(page, 0, { x: left + 8, y: top + 8, w: 8, h: 8 }, MOST, 50, 200)).toBeGreaterThan(8)
-  expect(await countColor(page, 0, { x: left + 8, y: top + 30, w: 8, h: 8 }, NO, 50, 200)).toBeGreaterThan(8)
+  expect(await countColor(page, 0, { x: left + LEGEND_MARKER_BOX.offset, y: top + LEGEND_MOST_TOP, w: LEGEND_MARKER_BOX.size, h: LEGEND_MARKER_BOX.size }, MOST, 50, 200)).toBeGreaterThan(8)
+  expect(await countColor(page, 0, { x: left + LEGEND_MARKER_BOX.offset, y: top + LEGEND_NO_TOP, w: LEGEND_MARKER_BOX.size, h: LEGEND_MARKER_BOX.size }, NO, 50, 200)).toBeGreaterThan(8)
 }
 
 /** The backing store of both canvases is the CSS size times the pixel ratio, and the two
@@ -897,7 +876,7 @@ test('RO-68 resizing the window redraws the plot at the new size, with nothing l
   await page.setViewportSize({ width: 700, height: 900 })
   await expect.poll(async () => (await geometry(page)).width).toBeLessThan(wide.width - 200)
   const narrow = await geometry(page)
-  expect(Math.abs(narrow.height - narrow.width * 0.625)).toBeLessThanOrEqual(1)
+  expect(Math.abs(narrow.height - narrow.width * ASPECT)).toBeLessThanOrEqual(1)
   await expectBackingStore(page)
   await expectDrawnAt(page, narrow)
   // Nothing left where the wide plot had its lines: the old threshold column is clear.
@@ -921,7 +900,7 @@ test('RO-68 resizing the window redraws the plot at the new size, with nothing l
   // Tick labels and titles are all sent again at the new size, once, in full.
   const texts = (await drawnText(page)).map((c) => c.text)
   const last = texts.slice(texts.lastIndexOf('0.001'))
-  expect(last).toHaveLength(8 + 1 + 11 + 2 + 2)
+  expect(last).toHaveLength(TEXT_CALLS_PER_DRAW)
   expect(last.slice(-4, -2)).toEqual(['daily dose (mg)', 'lipophilicity (measured by logP)'])
 
   // Grow again: back to the first drawing.
@@ -1039,7 +1018,7 @@ async function expectNoOverlapOrClipping(page: Page) {
 }
 
 for (const width of [1280, 320]) {
-  test(`RO-68 text at 200% in a ${width} px window: the layout holds and the plot and table work`, async ({
+  test(`RO-68 at 200% text (32px root font size, not browser zoom) in a ${width} px window: the layout holds and the plot and table work`, async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width, height: 900 })
@@ -1047,7 +1026,7 @@ for (const width of [1280, 320]) {
     await textAtTwice(page)
     // The plot is redrawn for whatever the container became.
     await expect.poll(async () => (await geometry(page)).width).toBeLessThanOrEqual(width)
-    const g = await geometry(page)
+    const g = await settledGeometry(page)
     expect(g.width).toBeGreaterThan(MARGIN.left + MARGIN.right)
     await expectBackingStore(page)
     await expectDrawnAt(page, g)

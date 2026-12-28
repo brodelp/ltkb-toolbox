@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { geometry, pos } from './ro2-plot'
 
 // TB-10: no WCAG 2.1 AA violations on the tool list, the not-found page,
 // fixture tools (including a tool whose data failed to load) and real tools.
@@ -109,13 +110,9 @@ const RO2_STATES: [string, (page: Page) => Promise<void>][] = [
         'aria-pressed',
         'true',
       )
-      const box = (await page.locator('canvas').nth(1).boundingBox())!
-      // FxHighHigh: dose 1000, logP 5, on the 56/16/16/48 margins of an 8.8 by 20 grid.
-      const gw = box.width - 56 - 16
-      const gh = box.height - 16 - 48
-      await page.locator('canvas').nth(1).hover({
-        position: { x: 56 + (6 / 8.8) * gw, y: 16 + (5 / 20) * gh },
-      })
+      const g = await geometry(page)
+      // FxHighHigh: dose 1000 (log 3), logP 5.
+      await page.locator('canvas').nth(1).hover({ position: pos(g.at(3, 5)) })
       await expect(page.getByRole('tooltip')).toHaveText('FxHighHigh(DD=1000 mg, logP=5)')
     },
   ],
