@@ -36,7 +36,12 @@ import {
   type Transform,
 } from './plot'
 import { createRenderer, type Renderer } from './renderer'
-import { DEFAULT_DRUG_NAME, initialState, reducer } from './reducer'
+import {
+  DEFAULT_DRUG_NAME,
+  initialState,
+  reducer,
+  type RingRef,
+} from './reducer'
 
 /** The plot's height as a share of its width. */
 const ASPECT = 0.625
@@ -55,6 +60,11 @@ const CLASS_LABEL: Record<Ro2Class, string> = {
 /** The region in words, so it needs no colour to be read (RO-56). */
 const regionText = (inRegion: boolean) =>
   inRegion ? 'In the high-risk region' : 'Outside the high-risk region'
+/** A table row's id: the drug's ring reference, written out. A user drug is
+ * numbered by its place among all user drugs, the way a ring refers to it,
+ * never by its place among the drawn ones. */
+const rowIdOf = (ref: RingRef) =>
+  ref.kind === 'dataset' ? `dataset-${ref.id}` : `user-${ref.index}`
 const MSG_DATA_FAILED =
   'The drug data could not be loaded. The plot shows the threshold lines only; reload the page to try again.'
 
@@ -197,7 +207,7 @@ export default function Ro2Page() {
   const rows = useMemo<TableRow[]>(
     () => [
       ...points.map((p) => ({
-        id: `dataset-${p.id}`,
+        id: rowIdOf({ kind: 'dataset', id: p.id }),
         name: p.name,
         cells: {
           name: p.name,
@@ -210,7 +220,7 @@ export default function Ro2Page() {
         },
       })),
       ...state.userDrugs.map((d, i) => ({
-        id: `user-${i}`,
+        id: rowIdOf({ kind: 'user', index: i }),
         name: d.name,
         cells: {
           name: d.name,
@@ -225,6 +235,16 @@ export default function Ro2Page() {
     ],
     [points, state.userDrugs, state.thresholdX, state.thresholdY],
   )
+
+  // Each row's ring reference, so a row's action goes through the same `ring`
+  // action a click on its point does, and needs no pointer (RO-71).
+  const rowRings = useMemo(() => {
+    const refs: RingRef[] = [
+      ...points.map((p): RingRef => ({ kind: 'dataset', id: p.id })),
+      ...state.userDrugs.map((_, index): RingRef => ({ kind: 'user', index })),
+    ]
+    return new Map(refs.map((ref) => [rowIdOf(ref), ref]))
+  }, [points, state.userDrugs])
 
   const { thresholdX, thresholdY } = state
   const loaded = data !== null
@@ -401,7 +421,19 @@ export default function Ro2Page() {
         </ActionButton>
       </Form>
       {state.messages.note && <p role="status">{state.messages.note}</p>}
-      <DataTable caption="Plotted drugs" columns={COLUMNS} rows={rows} />
+      <DataTable
+        caption="Plotted drugs"
+        columns={COLUMNS}
+        rows={rows}
+        action={{
+          header: 'Action',
+          label: 'Highlight',
+          onAction: (rowId) => {
+            const ref = rowRings.get(rowId)
+            if (ref) dispatch({ type: 'ring', ref })
+          },
+        }}
+      />
     </Page>
   )
 }

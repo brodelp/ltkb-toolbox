@@ -1474,7 +1474,7 @@ describe('the table of plotted drugs (RO-69)', () => {
       within(table)
         .getAllByRole('columnheader')
         .map((h) => h.textContent),
-    ).toEqual(['Name', 'Dose (mg)', 'logP', 'Class', 'Region'])
+    ).toEqual(['Name', 'Dose (mg)', 'logP', 'Class', 'Region', 'Action'])
     const rows = tableRows()
     expect(rows).toHaveLength(329)
     expect(screen.getByText('329 rows')).toBeInTheDocument()
@@ -1659,5 +1659,111 @@ describe('the table follows the plot (RO-70)', () => {
     await user.click(screen.getByRole('button', { name: 'RESET' }))
     expect(tableRows().map(({ row: _row, ...cells }) => cells)).toEqual(initial)
     expect(screen.getByText('2 rows')).toBeInTheDocument()
+  })
+})
+
+describe('the table row action (RO-71)', () => {
+  const rowButton = (name: string) =>
+    screen.getByRole('button', { name: new RegExp(`^Highlight\\s?${name}$`) })
+  /** Reach a control the way a keyboard user does: by tabbing to it. */
+  async function tabTo(user: ReturnType<typeof userEvent.setup>, el: Element) {
+    for (let i = 0; i < 400 && document.activeElement !== el; i++)
+      await user.tab()
+    expect(el).toHaveFocus()
+  }
+
+  it('has one action per row, named for its drug, under its own column header', async () => {
+    await loaded()
+    expect(
+      within(plotTable())
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toEqual(['Name', 'Dose (mg)', 'logP', 'Class', 'Region', 'Action'])
+    expect(
+      screen
+        .getAllByRole('button', { name: /^Highlight/ })
+        .map((b) => b.textContent),
+    ).toEqual(['Highlight drug1', 'Highlight drug2'])
+  })
+
+  it('makes a dataset drug ring permanent when its row is activated by keyboard, Enter or Space', async () => {
+    await loaded()
+    const user = userEvent.setup()
+    expect(lastOverlay().rings).toEqual([])
+    await tabTo(user, rowButton('drug1'))
+    await user.keyboard('{Enter}')
+    expect(lastOverlay().rings).toEqual([
+      { x: Math.log10(500), y: 4, kind: 'most' },
+    ])
+    await tabTo(user, rowButton('drug2'))
+    await user.keyboard(' ')
+    expect(lastOverlay().rings).toEqual([
+      { x: Math.log10(500), y: 4, kind: 'most' },
+      { x: 1, y: 1, kind: 'most' },
+    ])
+  })
+
+  it('does as a click on the point does: same ring, no threshold moved, even unlocked', async () => {
+    const { overlay } = await loaded()
+    const user = userEvent.setup()
+    const p = T.toPixel(Math.log10(500), 4)
+    await user.click(toggle()) // unlock, so a click that missed would move them
+    fireEvent.click(overlay, { clientX: p.px, clientY: p.py })
+    const byClick = lastOverlay().rings
+    await user.click(screen.getByRole('button', { name: 'RESET' }))
+    await user.click(toggle())
+    const before = lastScene()
+    await user.click(rowButton('drug1'))
+    expect(lastOverlay().rings).toEqual(byClick)
+    expect(lastScene().thresholdX).toBe(before.thresholdX)
+    expect(lastScene().thresholdY).toBe(before.thresholdY)
+    expect(toggle()).toHaveAttribute('aria-pressed', 'true') // still unlocked
+  })
+
+  it('rings the same drug once however often its row is activated', async () => {
+    await loaded()
+    const user = userEvent.setup()
+    await user.click(rowButton('drug1'))
+    await user.click(rowButton('drug1'))
+    expect(lastOverlay().rings).toHaveLength(1)
+  })
+
+  it('rings the right user drug, by its place among all user drugs, not among the drawn ones', async () => {
+    await loaded()
+    const user = userEvent.setup()
+    const add = async (name: string, dose: string, logP: string) => {
+      await user.type(screen.getByRole('textbox', { name: 'Name' }), name)
+      await user.type(
+        screen.getByRole('textbox', { name: 'Daily dose (mg)' }),
+        dose,
+      )
+      await user.type(screen.getByRole('textbox', { name: 'logP' }), logP)
+      await user.click(screen.getByRole('button', { name: 'GO' }))
+      for (const label of ['Name', 'Daily dose (mg)', 'logP'])
+        await user.clear(screen.getByRole('textbox', { name: label }))
+    }
+    await add('Far', '0.0001', '2') // outside the range: listed, not drawn
+    await add('Near', '300', '2.5') // drawn, and second in the state
+    await add('Next', '30', '-2') // drawn, and third
+    await user.click(rowButton('Near'))
+    expect(lastOverlay().rings).toEqual([
+      { x: Math.log10(300), y: 2.5, kind: 'user' },
+    ])
+    await user.click(rowButton('Next'))
+    expect(lastOverlay().rings).toEqual([
+      { x: Math.log10(300), y: 2.5, kind: 'user' },
+      { x: Math.log10(30), y: -2, kind: 'user' },
+    ])
+    // a drug that is not drawn has no ring to make permanent
+    await user.click(rowButton('Far'))
+    expect(lastOverlay().rings).toHaveLength(2)
+  })
+
+  it('clears a row ring on RESET, with the table', async () => {
+    await loaded()
+    const user = userEvent.setup()
+    await user.click(rowButton('drug1'))
+    await user.click(screen.getByRole('button', { name: 'RESET' }))
+    expect(lastOverlay().rings).toEqual([])
   })
 })
