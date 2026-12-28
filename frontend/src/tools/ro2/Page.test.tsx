@@ -1,4 +1,6 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RawDrug } from './data'
@@ -87,6 +89,33 @@ async function loaded(drugs: RawDrug[] = DRUGS) {
   const canvases = utils.container.querySelectorAll('canvas')
   return { ...utils, base: canvases[0], overlay: canvases[1] }
 }
+/** The live region for the data's loading and failure; the table's row count
+ * and the add-a-drug note are other status regions. */
+const dataStatus = () => screen.getByRole('status', { name: 'Data status' })
+const plotTable = () => screen.getByRole('table', { name: 'Plotted drugs' })
+/** Each body row's cells by column, in order. */
+const tableRows = () =>
+  within(plotTable())
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) => {
+      const [name, dose, logP, cls, region] = within(row)
+        .getAllByRole('cell')
+        .map((c) => c.textContent ?? '')
+      return { row, name, dose, logP, cls, region }
+    })
+const userRows = () => tableRows().filter((r) => r.cls === 'User drug')
+
+/** A row as one sentence: the tooltip's text, then the region in words. */
+const describeRow = (r: {
+  name: string
+  dose: string
+  logP: string
+  region: string
+}) =>
+  `${r.name}(DD=${r.dose} mg, logP=${r.logP}): ` +
+  `${r.region.charAt(0).toLowerCase()}${r.region.slice(1)}`
+const drugRows = () => userRows().map(describeRow)
 const toggle = () => screen.getByRole('button', { name: /^Move thresholds/ })
 const move = (el: Element, px: number, py: number) =>
   fireEvent.mouseMove(el, { clientX: px, clientY: py })
@@ -103,7 +132,7 @@ describe('page and startup (RO-31)', () => {
 
   it('first shows only the threshold lines at the defaults, with no crosshair', () => {
     render(<Ro2Page />)
-    expect(screen.getByRole('status')).toHaveTextContent(/loading/i)
+    expect(dataStatus()).toHaveTextContent(/loading/i)
     expect(lastScene()).toMatchObject({ thresholdX: 2, thresholdY: 3 })
     expect(lastScene().points).toHaveLength(0)
     expect(lastScene().userDrugs).toHaveLength(0)
@@ -118,7 +147,7 @@ describe('page and startup (RO-31)', () => {
     expect(lastOverlay().crosshair).toEqual({ px: at.px, py: at.py })
     // The live region stays and is emptied: one inserted already holding text
     // is not reliably announced.
-    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    expect(dataStatus()).toBeEmptyDOMElement()
   })
 
   it('sizes the canvases from the container and the device pixel ratio', async () => {
@@ -618,9 +647,6 @@ describe('the user drug form (RO-51 to RO-60)', () => {
     screen.getByRole('textbox', { name: 'Daily dose (mg)' })
   const logPField = () => screen.getByRole('textbox', { name: 'logP' })
   const go = () => screen.getByRole('button', { name: 'GO' })
-  const drugList = () => screen.queryByRole('list', { name: 'Your drugs' })
-  const drugRows = () =>
-    screen.queryAllByRole('listitem').map((li) => li.textContent)
   /** Type into the form without pressing GO. */
   async function fill(dose: string, logP: string, name = '') {
     const user = userEvent.setup()
@@ -649,7 +675,7 @@ describe('the user drug form (RO-51 to RO-60)', () => {
       expect(f).toHaveValue('')
     expect(screen.getByRole('button', { name: 'GO' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'RESET' })).toBeInTheDocument()
-    expect(drugList()).not.toBeInTheDocument()
+    expect(drugRows()).toEqual([])
   })
 
   it('puts every field in its own labelled control, each with its hint as description', async () => {
@@ -680,7 +706,7 @@ describe('the user drug form (RO-51 to RO-60)', () => {
         expect(logPField()).not.toHaveAttribute('aria-invalid')
         expect(lastScene()).toBe(scene)
         expect(lastScene().userDrugs).toHaveLength(0)
-        expect(drugList()).not.toBeInTheDocument()
+        expect(drugRows()).toEqual([])
         expect(doseField()).toHaveValue(dose)
         expect(logPField()).toHaveValue(logP)
         expect(nameField()).toHaveValue('Mine')
@@ -1025,7 +1051,7 @@ describe('RESET (RO-61)', () => {
     expect(toggle()).toHaveAttribute('aria-pressed', 'true')
     expect(nameField()).toHaveValue('Second')
     expect(doseField()).toHaveValue('77')
-    expect(screen.getByRole('list', { name: 'Your drugs' })).toBeInTheDocument()
+    expect(drugRows()).toHaveLength(2)
   })
 
   it('clears the three inputs', async () => {
@@ -1036,13 +1062,11 @@ describe('RESET (RO-61)', () => {
     expect(logPField()).toHaveValue('')
   })
 
-  it('removes every user drug from the plot and from the list', async () => {
+  it('removes every user drug from the plot and from the table', async () => {
     const { user } = await workedPage()
     await user.click(reset())
     expect(lastScene().userDrugs).toHaveLength(0)
-    expect(
-      screen.queryByRole('list', { name: 'Your drugs' }),
-    ).not.toBeInTheDocument()
+    expect(drugRows()).toEqual([])
   })
 
   it('clears every permanent ring, dataset and user', async () => {
@@ -1131,9 +1155,9 @@ describe('a dataset that cannot be loaded (RO-03)', () => {
 
   it('says in visible text that the data could not be loaded, and stops saying it is loading', async () => {
     await failed()
-    expect(screen.getByRole('status')).toHaveTextContent(ERROR)
-    expect(screen.getByRole('status')).not.toHaveTextContent(/^loading/i)
-    expect(screen.getByRole('status')).toBeVisible()
+    expect(dataStatus()).toHaveTextContent(ERROR)
+    expect(dataStatus()).not.toHaveTextContent(/^loading/i)
+    expect(dataStatus()).toBeVisible()
   })
 
   it.each([
@@ -1144,7 +1168,7 @@ describe('a dataset that cannot be loaded (RO-03)', () => {
     ],
   ])('says the same for %s', async (_name, impl) => {
     await failed(impl)
-    expect(screen.getByRole('status')).toHaveTextContent(ERROR)
+    expect(dataStatus()).toHaveTextContent(ERROR)
   })
 
   it('changes the text of one live region rather than inserting a new one', async () => {
@@ -1159,10 +1183,10 @@ describe('a dataset that cannot be loaded (RO-03)', () => {
       ),
     )
     render(<Ro2Page />)
-    const region = screen.getByRole('status')
+    const region = dataStatus()
     expect(region).toHaveTextContent(/loading/i)
     await act(async () => rejectFetch(new Error('down')))
-    expect(screen.getByRole('status')).toBe(region)
+    expect(dataStatus()).toBe(region)
     expect(region).toHaveTextContent(ERROR)
   })
 
@@ -1192,7 +1216,7 @@ describe('a dataset that cannot be loaded (RO-03)', () => {
     move(overlay, 300, 200)
     const at = T.toPixel(2, 3)
     expect(lastOverlay().crosshair).toEqual({ px: at.px, py: at.py })
-    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    expect(dataStatus()).toBeEmptyDOMElement()
   })
 
   it('RESET after a failed load returns the thresholds to the defaults and leaves the crosshair unlocked', async () => {
@@ -1249,7 +1273,7 @@ describe('a dataset that cannot be loaded (RO-03)', () => {
 
   it('leaves no empty paragraph behind once the data has loaded', async () => {
     const { container } = await loaded()
-    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    expect(dataStatus()).toBeEmptyDOMElement()
     expect(container.querySelectorAll('p:empty')).toHaveLength(0)
   })
 
@@ -1271,7 +1295,7 @@ describe('a dataset that cannot be loaded (RO-03)', () => {
     expect(lastScene().userDrugs).toHaveLength(1)
     move(overlay, 400, 300) // hover and clicks on an empty dataset do not throw
     click(overlay, 400, 300)
-    expect(screen.getByRole('status')).toHaveTextContent(ERROR)
+    expect(dataStatus()).toHaveTextContent(ERROR)
   })
 })
 
@@ -1328,7 +1352,7 @@ describe("a failed action leaves the user's work in place (RO-72)", () => {
     expect(lastScene()).toBe(scene)
     expect(lastScene().userDrugs).toHaveLength(1)
     expect(lastOverlay().rings).toEqual(rings)
-    expect(screen.getAllByRole('listitem')).toHaveLength(1)
+    expect(drugRows()).toHaveLength(1)
     expect(nameField()).toHaveValue('Second')
     expect(doseField()).toHaveValue('abc')
     expect(logPField()).toHaveValue('xyz')
@@ -1388,7 +1412,7 @@ describe("a failed action leaves the user's work in place (RO-72)", () => {
     expect(doseField()).toHaveValue('30')
     expect(logPField()).toHaveValue('abc')
     expect(logPField()).toHaveAccessibleDescription('logP must be a number.')
-    expect(screen.getByRole('status')).toHaveTextContent(/could not be loaded/i)
+    expect(dataStatus()).toHaveTextContent(/could not be loaded/i)
   })
 
   describe('a corrected field stops being reported as invalid (ruling R22)', () => {
@@ -1428,5 +1452,107 @@ describe("a failed action leaves the user's work in place (RO-72)", () => {
       expect(tDose()).not.toHaveAttribute('aria-invalid')
       expect(tDose()).toHaveAccessibleDescription('In mg, above zero.')
     })
+  })
+})
+
+describe('the table of plotted drugs (RO-69)', () => {
+  const REGION_IN = 'In the high-risk region'
+  const REGION_OUT = 'Outside the high-risk region'
+
+  it('lists the 329 plotted drugs of the reference dataset, one row each, with the five columns', async () => {
+    // The test runs from frontend/ (here and in the Docker check stage), and
+    // the dataset sits beside it: the real file, never a fixture.
+    const file = resolve(process.cwd(), '../data/ro2.json')
+    const reference = (
+      JSON.parse(readFileSync(file, 'utf8')) as {
+        Drugs: RawDrug[]
+      }
+    ).Drugs
+    await loaded(reference)
+    const table = plotTable()
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toEqual(['Name', 'Dose (mg)', 'logP', 'Class', 'Region'])
+    const rows = tableRows()
+    expect(rows).toHaveLength(329)
+    expect(screen.getByText('329 rows')).toBeInTheDocument()
+    for (const r of rows) {
+      expect(r.name).not.toBe('')
+      expect(r.dose).not.toBe('')
+      expect(r.logP).not.toBe('')
+      expect(['Most-DILI Concern', 'No-DILI Concern']).toContain(r.cls)
+      expect([REGION_IN, REGION_OUT]).toContain(r.region)
+    }
+  })
+
+  it('gives each row its name, dose, logP, class and region, as the plot has them', async () => {
+    await loaded()
+    expect(tableRows().map(({ row: _row, ...cells }) => cells)).toEqual([
+      {
+        name: 'drug1',
+        dose: '500',
+        logP: '4',
+        cls: 'Most-DILI Concern',
+        region: REGION_IN,
+      },
+      {
+        name: 'drug2',
+        dose: '10',
+        logP: '1',
+        cls: 'Most-DILI Concern',
+        region: REGION_OUT,
+      },
+    ])
+  })
+
+  it('says in words that a drug of 500 mg and logP 4.5 is in the region at the defaults', async () => {
+    await loaded([raw(7, 500, 4.5)])
+    expect(tableRows()[0].region).toBe(REGION_IN)
+  })
+
+  it('shows a No-DILI drug as such', async () => {
+    await loaded([{ ...raw(3, 50, 2), vDILI: 'vNo-DILI-Concern' }])
+    expect(tableRows()[0].cls).toBe('No-DILI Concern')
+  })
+
+  it('has a caption and column headers, in the accessibility tree, after the plot', async () => {
+    const { base } = await loaded()
+    const table = plotTable()
+    expect(table.querySelector('caption')).toHaveTextContent('Plotted drugs')
+    for (const h of within(table).getAllByRole('columnheader'))
+      expect(h).toHaveAttribute('scope', 'col')
+    expect(table).toBeVisible()
+    expect(
+      base.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  it('lists a user drug, marked as one, in plain decimals', async () => {
+    await loaded()
+    const user = userEvent.setup()
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Mine')
+    await user.type(
+      screen.getByRole('textbox', { name: 'Daily dose (mg)' }),
+      '0.0000001',
+    )
+    await user.type(screen.getByRole('textbox', { name: 'logP' }), '2.5')
+    await user.click(screen.getByRole('button', { name: 'GO' }))
+    const last = tableRows().at(-1)
+    expect(last).toMatchObject({
+      name: 'Mine',
+      dose: '0.0000001',
+      logP: '2.5',
+      cls: 'User drug',
+    })
+  })
+
+  it('removes the old "Your drugs" list: the table carries those rows', async () => {
+    await loaded()
+    expect(
+      screen.queryByRole('list', { name: 'Your drugs' }),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Your drugs' })).toBeNull()
   })
 })

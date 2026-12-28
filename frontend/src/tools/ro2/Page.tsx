@@ -8,19 +8,26 @@ import {
 } from 'react'
 import {
   ActionButton,
+  DataTable,
   Form,
   NumericField,
   Page,
   PlotCanvases,
   PlotTooltip,
-  Section,
   SubmitButton,
   TextField,
   ToggleButton,
+  type TableRow,
 } from '../../layout/components'
 import { clickActions, drawnUserDrugs } from './click'
-import { buildRo2Data, fetchRo2Drugs, type Ro2Data } from './data'
-import { hoverAt, tooltipText } from './hover'
+import {
+  buildRo2Data,
+  fetchRo2Drugs,
+  inRegionPlotted,
+  type Ro2Class,
+  type Ro2Data,
+} from './data'
+import { hoverAt, plainNumber } from './hover'
 import {
   createTransform,
   type CrosshairPosition,
@@ -34,6 +41,20 @@ import { DEFAULT_DRUG_NAME, initialState, reducer } from './reducer'
 /** The plot's height as a share of its width. */
 const ASPECT = 0.625
 const NO_POINTS: Ro2Data['plotted'] = []
+const COLUMNS = [
+  { key: 'name', label: 'Name' },
+  { key: 'dose', label: 'Dose (mg)' },
+  { key: 'logP', label: 'logP' },
+  { key: 'cls', label: 'Class' },
+  { key: 'region', label: 'Region' },
+] as const
+const CLASS_LABEL: Record<Ro2Class, string> = {
+  most: 'Most-DILI Concern',
+  no: 'No-DILI Concern',
+}
+/** The region in words, so it needs no colour to be read (RO-56). */
+const regionText = (inRegion: boolean) =>
+  inRegion ? 'In the high-risk region' : 'Outside the high-risk region'
 const MSG_DATA_FAILED =
   'The drug data could not be loaded. The plot shows the threshold lines only; reload the page to try again.'
 
@@ -169,6 +190,42 @@ export default function Ro2Page() {
     [state.permanentRings, state.userDrugs, data],
   )
 
+  // The table: every dataset drug, then every user drug, as the plot has them.
+  // A dataset drug's region is derived from the thresholds now in force, by the
+  // same comparison the plot uses (RO-70). A user drug's is read from the drug:
+  // it was fixed when the drug was added and is never recomputed (RO-55).
+  const rows = useMemo<TableRow[]>(
+    () => [
+      ...points.map((p) => ({
+        id: `dataset-${p.id}`,
+        name: p.name,
+        cells: {
+          name: p.name,
+          dose: plainNumber(p.dose),
+          logP: plainNumber(p.logP),
+          cls: CLASS_LABEL[p.cls],
+          region: regionText(
+            inRegionPlotted(p, state.thresholdX, state.thresholdY),
+          ),
+        },
+      })),
+      ...state.userDrugs.map((d, i) => ({
+        id: `user-${i}`,
+        name: d.name,
+        cells: {
+          name: d.name,
+          dose: plainNumber(d.dose),
+          logP: plainNumber(d.logP),
+          cls: 'User drug',
+          region:
+            regionText(d.inRegion) +
+            (d.plotted ? '' : '; not plotted, outside the plotted range'),
+        },
+      })),
+    ],
+    [points, state.userDrugs, state.thresholdX, state.thresholdY],
+  )
+
   const { thresholdX, thresholdY } = state
   const loaded = data !== null
   // RO-03: while the dataset is unavailable the crosshair is unlocked, whatever
@@ -249,7 +306,7 @@ export default function Ro2Page() {
       </ToggleButton>
       {/* Always rendered, its text changed: a live region inserted already
           holding text is not reliably announced. */}
-      <div role="status">
+      <div role="status" aria-label="Data status">
         {!loaded && <p>{failed ? MSG_DATA_FAILED : 'Loading the drug data'}</p>}
       </div>
       <PlotCanvases
@@ -344,23 +401,7 @@ export default function Ro2Page() {
         </ActionButton>
       </Form>
       {state.messages.note && <p role="status">{state.messages.note}</p>}
-      {state.userDrugs.length > 0 && (
-        <Section title="Your drugs">
-          {/* The region mark is words, not colour (RO-56), and is read from the
-              drug: it was fixed when the drug was added, never recomputed. */}
-          <ul aria-label="Your drugs">
-            {state.userDrugs.map((d, i) => (
-              <li key={i}>
-                {tooltipText(d.name, d.dose, d.logP)}:{' '}
-                {d.inRegion
-                  ? 'in the high-risk region'
-                  : 'outside the high-risk region'}
-                {!d.plotted && '; not plotted, outside the plotted range'}
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
+      <DataTable caption="Plotted drugs" columns={COLUMNS} rows={rows} />
     </Page>
   )
 }
