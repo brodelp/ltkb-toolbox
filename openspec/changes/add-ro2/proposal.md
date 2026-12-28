@@ -31,7 +31,7 @@ None. The tool relies on the toolbox-shell requirements as they stand. It is the
 - `frontend/src/registry/index.ts`: one new entry, with a dataset declaration and `hasApi: true`.
 - New `frontend/src/tools/ro2/`: the data loading and classification module, the plot, the table, the form and their tests.
 - `frontend/src/layout/`: any shared form or table component the page needs that does not exist yet. A tool may not import the design system directly.
-- `backend/app/`: a new `tools/ro2.py` router, its id added to `api_tools.json`, and tests.
+- `backend/app/`: a new `tool_ro2.py` router, its id added to `api_tools.json`, and tests.
 - `data/`: the dataset file moves here from `ro2/`, and `data/manifest.json` declares it. `e2e/data/` gains a small fixture dataset so the browser tests do not carry 500 records.
 - `e2e/tests/`: `/ro2` added to the accessibility pages in each state a user can reach, plus a browser test for the acceptance criteria.
 - No new third-party calls. The logP help text and the three references are links the user follows, which TB-13 allows. Whether the plot needs a charting library is a design decision; any candidate must work under the strict content policy and be bundled, not loaded from a CDN.

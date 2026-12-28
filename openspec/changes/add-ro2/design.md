@@ -39,9 +39,13 @@ The plot is two `<canvas>` elements in one container: a **base** canvas holding 
 
 Canvas is drawn at device pixel ratio and reset on resize via `ResizeObserver` (RO-68). The spec standard exempts the canvas itself from WCAG but not the tool, which D5 answers.
 
+`plot.ts` draws through a narrow context interface rather than calling a `CanvasRenderingContext2D` directly, because jsdom implements no 2D context and the project has no `canvas` dependency: `getContext('2d')` returns null under Vitest. A test passes a stub that records each call, which makes RO-09's layer order and RO-13's tick labels literal assertions on the call log, and lets RO-10 be tested by asserting that a pointer move produces calls on the overlay and none on the base. The alternative, adding the `canvas` package, pulls a native build into the toolchain to assert things the call log already shows.
+
 ### D3. The dataset is served by a tool router from the read-only data directory
 
-`ro2/data.json` moves to `data/ro2.json` and is declared in `data/manifest.json` as `{"id": "ro2", "source": "LTKB", "date": "<dataset date>", "files": ["ro2.json"]}`. A new `backend/app/tools/ro2.py` registers a router in `TOOL_ROUTERS` that serves the drugs at `GET /api/ro2/drugs`, reading the file from `settings.data_dir`. Its id goes in `api_tools.json`, which the existing consistency test checks against the registry.
+`ro2/data.json` moves to `data/ro2.json` and is declared in `data/manifest.json` as `{"id": "ro2", "source": "LTKB", "date": "<dataset date>", "files": ["ro2.json"]}`. A new `backend/app/tool_ro2.py` registers a router in `TOOL_ROUTERS` that serves the drugs at `GET /api/ro2/drugs`, reading the file from `settings.data_dir`. Its id goes in `api_tools.json`, which the existing consistency test checks against the registry.
+
+The router is a flat module beside `tools.py`, not `app/tools/ro2.py`: `app/tools.py` is a module today, so a `tools/` package cannot sit beside it, and converting it would touch `main.py` and `test_tools.py` for no behavioural gain. Convert it to a package when a second tool needs a router, not now.
 
 This keeps TB-14: the data is replaced by swapping the file and restarting. It restates RO-66's "no backend", as the proposal records: the tool has no persistence, accounts, URL state or analytics, and the one dataset is served by the application itself.
 
