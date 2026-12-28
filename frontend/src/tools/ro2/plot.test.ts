@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { X_RANGE, Y_RANGE } from './data'
 import { createStubContext } from './context-stub'
-import { MARGIN, createTransform } from './plot'
+import { MARGIN, createTransform, type Ctx2D } from './plot'
 
 // A known size: 800 x 600 CSS pixels at device pixel ratio 2.
 // Margins are left 56, right 16, top 16, bottom 48, so the grid is
@@ -75,3 +75,9 @@ describe('drawing context stub', () => {
     ])
   })
 })
+
+// Compile-time guard (checked by `tsc -b`, not by Vitest): a real canvas
+// context must satisfy Ctx2D, so plot.ts can be handed one unchanged.
+export const realContextSatisfiesCtx2D = (
+  real: CanvasRenderingContext2D,
+): Ctx2D => real

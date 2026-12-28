@@ -7,12 +7,12 @@ import { X_RANGE, Y_RANGE } from './data'
  * CanvasRenderingContext2D satisfies it as is; tests pass `context-stub.ts`.
  * Add a member only when a drawing task needs it. */
 export interface Ctx2D {
-  strokeStyle: string
-  fillStyle: string
+  strokeStyle: string | CanvasGradient | CanvasPattern
+  fillStyle: string | CanvasGradient | CanvasPattern
   lineWidth: number
   font: string
-  textAlign: 'left' | 'right' | 'center'
-  textBaseline: 'top' | 'middle' | 'bottom' | 'alphabetic'
+  textAlign: CanvasTextAlign
+  textBaseline: CanvasTextBaseline
   globalAlpha: number
   setLineDash(segments: number[]): void
   setTransform(

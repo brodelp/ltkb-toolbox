@@ -13,31 +13,31 @@ export interface Call {
   args: unknown[]
 }
 
-const METHODS = [
-  'setLineDash',
-  'setTransform',
-  'clearRect',
-  'fillRect',
-  'beginPath',
-  'moveTo',
-  'lineTo',
-  'arc',
-  'rect',
-  'stroke',
-  'fill',
-  'fillText',
-  'save',
-  'restore',
-] as const
-const PROPS = [
-  'strokeStyle',
-  'fillStyle',
-  'lineWidth',
-  'font',
-  'textAlign',
-  'textBaseline',
-  'globalAlpha',
-] as const
+// Every Ctx2D member, tagged. Typed as a Record so adding a member to Ctx2D
+// without listing it here (or listing a non-member) is a compile error.
+const MEMBERS: Record<keyof Ctx2D, 'method' | 'prop'> = {
+  strokeStyle: 'prop',
+  fillStyle: 'prop',
+  lineWidth: 'prop',
+  font: 'prop',
+  textAlign: 'prop',
+  textBaseline: 'prop',
+  globalAlpha: 'prop',
+  setLineDash: 'method',
+  setTransform: 'method',
+  clearRect: 'method',
+  fillRect: 'method',
+  beginPath: 'method',
+  moveTo: 'method',
+  lineTo: 'method',
+  arc: 'method',
+  rect: 'method',
+  stroke: 'method',
+  fill: 'method',
+  fillText: 'method',
+  save: 'method',
+  restore: 'method',
+}
 
 export function createStubContext(): {
   ctx: Ctx2D
@@ -47,19 +47,20 @@ export function createStubContext(): {
   const calls: Call[] = []
   const values: Record<string, unknown> = {}
   const ctx: Record<string, unknown> = {}
-  for (const m of METHODS) {
-    ctx[m] = (...args: unknown[]) => {
-      calls.push({ op: m, args })
+  for (const [name, kind] of Object.entries(MEMBERS)) {
+    if (kind === 'prop') {
+      Object.defineProperty(ctx, name, {
+        get: () => values[name],
+        set: (v: unknown) => {
+          values[name] = v
+          calls.push({ op: 'set', name, args: [v] })
+        },
+      })
+      continue
     }
-  }
-  for (const name of PROPS) {
-    Object.defineProperty(ctx, name, {
-      get: () => values[name],
-      set: (v: unknown) => {
-        values[name] = v
-        calls.push({ op: 'set', name, args: [v] })
-      },
-    })
+    ctx[name] = (...args: unknown[]) => {
+      calls.push({ op: name, args })
+    }
   }
   return {
     ctx: ctx as unknown as Ctx2D,
