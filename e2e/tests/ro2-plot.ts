@@ -51,9 +51,11 @@ export async function geometry(page: Page): Promise<Geometry> {
 /** A pixel position as Playwright's `position` option. */
 export const pos = (p: { px: number; py: number }) => ({ x: p.px, y: p.py })
 
-/** The geometry once the plot has stopped resizing: read twice, two animation
- * frames apart, until both reads agree. A size read straight after a layout
- * change can be the old one, with the resize observer's redraw still to come. */
+/** The geometry once the plot's box has stopped changing: read twice, two animation
+ * frames apart, until both reads agree. This waits only for the box to settle; it
+ * does not wait for the canvas to be redrawn at that size, so callers that need
+ * the drawing poll for it (as expectDrawnAt does). A read straight after a layout
+ * change can still be the old size. */
 export async function settledGeometry(page: Page): Promise<Geometry> {
   let last = await geometry(page)
   for (let i = 0; i < 20; i++) {
@@ -78,8 +80,8 @@ export const AXIS_TITLES = 2
 export const LEGEND_LABELS = 2
 export const TEXT_CALLS_PER_DRAW = X_TICK_LABELS + Y_TICK_LABELS + AXIS_TITLES + LEGEND_LABELS
 
-/** Where the legend's two markers sit, as a box inside the grid's top-left corner
+/** Boxes to probe for the legend's two markers, inside the grid's top-left corner
  * (plot.ts LEGEND_INSET 12, LEGEND_ROW 22, marker radius 5): a box round each marker's centre. */
 export const LEGEND_MARKER_BOX = { offset: 8, size: 8 }
-export const LEGEND_MOST_TOP = 8
-export const LEGEND_NO_TOP = 30
+export const LEGEND_MOST_PROBE_TOP = 8
+export const LEGEND_NO_PROBE_TOP = 30

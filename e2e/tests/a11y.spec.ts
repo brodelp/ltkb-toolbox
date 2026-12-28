@@ -106,13 +106,15 @@ const RO2_STATES: [string, (page: Page) => Promise<void>][] = [
     'the crosshair unlocked and a tooltip showing',
     async (page) => {
       await page.getByRole('button', { name: 'Move thresholds (locked)' }).click()
-      await expect(page.getByRole('button', { name: 'Move thresholds (unlocked)' })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      )
+      await expect(
+        page.getByRole('button', { name: 'Move thresholds (unlocked)' }),
+      ).toHaveAttribute('aria-pressed', 'true')
       const g = await geometry(page)
       // FxHighHigh: dose 1000 (log 3), logP 5.
-      await page.locator('canvas').nth(1).hover({ position: pos(g.at(3, 5)) })
+      await page
+        .locator('canvas')
+        .nth(1)
+        .hover({ position: pos(g.at(3, 5)) })
       await expect(page.getByRole('tooltip')).toHaveText('FxHighHigh(DD=1000 mg, logP=5)')
     },
   ],
