@@ -26,6 +26,8 @@ FROM frontend-deps AS frontend-check
 COPY frontend/ ./
 # One frontend test compares the registry with the backend's tool list.
 COPY backend/app/api_tools.json /build/backend/app/api_tools.json
+# The RO2 data module is tested against the real dataset.
+COPY data/ro2.json /build/data/ro2.json
 RUN npm run lint && npm test
 
 FROM frontend-deps AS frontend-build
