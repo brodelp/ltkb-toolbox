@@ -1,0 +1,788 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+
+// RO2 acceptance criteria (ro2/SPEC.md section 9 and the add-ro2 delta spec),
+// run in a real browser against the built app and the fixture dataset
+// e2e/data/ro2.json: 12 drugs, 9 plotted (5 Most-DILI, 4 No-DILI), 3 excluded.
+//
+// The plot is a canvas, so what it draws is not in the DOM. Three legitimate
+// routes are used, and each assertion says which:
+//   - the DOM the page carries: tooltip, table, status text, aria-pressed;
+//   - the canvas's own pixels, read back with getImageData (a line, a ring, a
+//     marker, a tint is there or it is not);
+//   - the text the page sends to the real canvas, recorded by wrapping
+//     fillText before the page loads (tick labels and axis titles are text, and
+//     pixels cannot be read as text).
+// Acceptance criteria 5 (a click opens a detail page) did not survive this
+// change: the detail links were withdrawn, and a test below asserts that a
+// click opens nothing.
+
+type RGB = [number, number, number]
+
+const MARGIN = { left: 56, right: 16, top: 16, bottom: 48 }
+const X_MIN = -3
+const X_MAX = 5.8
+const Y_MIN = -10
+const Y_MAX = 10
+
+// The colours the page draws with (frontend/src/tools/ro2/plot.ts).
+const THRESHOLD: RGB = [27, 27, 27]
+const CROSSHAIR: RGB = [0, 94, 162]
+const MOST: RGB = [178, 34, 42]
+const NO: RGB = [11, 92, 173]
+const USER: RGB = [242, 176, 30]
+
+const MSG_DATA_FAILED =
+  'The drug data could not be loaded. The plot shows the threshold lines only; reload the page to try again.'
+const MSG_DOSE_INVALID = 'Daily dose must be a number above zero.'
+const MSG_LOGP_INVALID = 'logP must be a number.'
+const MSG_OUT_OF_RANGE = 'This drug is outside the plotted range, so it is not drawn.'
+
+const base = (page: Page) => page.locator('canvas').nth(0)
+const overlay = (page: Page) => page.locator('canvas').nth(1)
+const toggle = (page: Page) => page.getByRole('button', { name: /^Move thresholds/ })
+const dataStatus = (page: Page) => page.getByRole('status', { name: 'Data status' })
+const name = (page: Page) => page.getByLabel('Name', { exact: true })
+const dose = (page: Page) => page.getByLabel('Daily dose (mg)', { exact: true })
+const logP = (page: Page) => page.getByLabel('logP', { exact: true })
+const thresholdDose = (page: Page) => page.getByLabel('Threshold daily dose (mg)', { exact: true })
+const thresholdLogP = (page: Page) => page.getByLabel('Threshold logP', { exact: true })
+const go = (page: Page) => page.getByRole('button', { name: 'GO', exact: true })
+const reset = (page: Page) => page.getByRole('button', { name: 'RESET', exact: true })
+const tooltip = (page: Page) => page.getByRole('tooltip')
+const cellsIn = (page: Page, text: string) =>
+  page.getByRole('cell', { name: text, exact: true })
+const IN_REGION = 'In the high-risk region'
+
+/** The plot's geometry in CSS pixels, as the page computes it (plot.ts). */
+interface Geometry {
+  width: number
+  height: number
+  at(logDose: number, logp: number): { px: number; py: number }
+  fromPixel(px: number, py: number): { x: number; y: number }
+  grid: { left: number; right: number; top: number; bottom: number }
+}
+
+async function geometry(page: Page): Promise<Geometry> {
+  const box = await overlay(page).boundingBox()
+  if (!box) throw new Error('the plot has no box')
+  const { width, height } = box
+  const grid = {
+    left: MARGIN.left,
+    right: width - MARGIN.right,
+    top: MARGIN.top,
+    bottom: height - MARGIN.bottom,
+  }
+  const gw = grid.right - grid.left
+  const gh = grid.bottom - grid.top
+  return {
+    width,
+    height,
+    grid,
+    at: (x, y) => ({
+      px: grid.left + ((x - X_MIN) / (X_MAX - X_MIN)) * gw,
+      py: grid.top + ((Y_MAX - y) / (Y_MAX - Y_MIN)) * gh,
+    }),
+    fromPixel: (px, py) => ({
+      x: X_MIN + ((px - grid.left) / gw) * (X_MAX - X_MIN),
+      y: Y_MAX - ((py - grid.top) / gh) * (Y_MAX - Y_MIN),
+    }),
+  }
+}
+
+interface Rect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/** How many pixels of one canvas (0 base, 1 overlay) inside `rect` (CSS pixels)
+ * are within `tol` of `rgb` and at least `minAlpha` opaque. */
+async function countColor(
+  page: Page,
+  layer: 0 | 1,
+  rect: Rect,
+  rgb: RGB,
+  tol = 50,
+  minAlpha = 128,
+): Promise<number> {
+  return page.evaluate(
+    ({ layer, rect, rgb, tol, minAlpha }) => {
+      const canvas = document.querySelectorAll('canvas')[layer]
+      const ctx = canvas.getContext('2d')
+      if (!ctx) throw new Error('no 2d context')
+      const scale = canvas.width / canvas.getBoundingClientRect().width
+      const x0 = Math.max(0, Math.round(rect.x * scale))
+      const y0 = Math.max(0, Math.round(rect.y * scale))
+      const x1 = Math.min(canvas.width, Math.round((rect.x + rect.w) * scale))
+      const y1 = Math.min(canvas.height, Math.round((rect.y + rect.h) * scale))
+      if (x1 <= x0 || y1 <= y0) return 0
+      const { data } = ctx.getImageData(x0, y0, x1 - x0, y1 - y0)
+      let n = 0
+      for (let i = 0; i < data.length; i += 4) {
+        if (
+          data[i + 3] >= minAlpha &&
+          Math.abs(data[i] - rgb[0]) <= tol &&
+          Math.abs(data[i + 1] - rgb[1]) <= tol &&
+          Math.abs(data[i + 2] - rgb[2]) <= tol
+        ) {
+          n++
+        }
+      }
+      return n
+    },
+    { layer, rect, rgb, tol, minAlpha },
+  )
+}
+
+/** One pixel's RGBA on a canvas, at a CSS position. */
+async function pixelAt(page: Page, layer: 0 | 1, px: number, py: number) {
+  return page.evaluate(
+    ({ layer, px, py }) => {
+      const canvas = document.querySelectorAll('canvas')[layer]
+      const ctx = canvas.getContext('2d')
+      if (!ctx) throw new Error('no 2d context')
+      const scale = canvas.width / canvas.getBoundingClientRect().width
+      return Array.from(ctx.getImageData(Math.round(px * scale), Math.round(py * scale), 1, 1).data)
+    },
+    { layer, px, py },
+  )
+}
+
+// A dashed vertical or horizontal line of 6 on / 4 off over the grid leaves
+// well over this many pixels in a 5-pixel-wide window.
+const LINE_PRESENT = 100
+// A line crossing the window at right angles leaves a few pixels; a line along it, hundreds.
+const NO_LINE = 30
+
+/** Dark (threshold-coloured) pixels along the column through `px`. The grid
+ * lines are light grey and the axes a different colour, so only a threshold
+ * line counts. */
+async function thresholdColumn(page: Page, g: Geometry, px: number) {
+  const { top, bottom } = g.grid
+  return countColor(page, 0, { x: px - 2.5, y: top + 2, w: 5, h: bottom - top - 4 }, THRESHOLD)
+}
+/** Marker-coloured pixels in the grid below the legend (which is always drawn). */
+async function markersBelowLegend(page: Page, g: Geometry, rgb: RGB) {
+  const { left, right, top, bottom } = g.grid
+  return countColor(page, 0, { x: left, y: top + 60, w: right - left, h: bottom - top - 60 }, rgb, 50, 200)
+}
+/** Dark pixels along the row through `py`, right of the legend. */
+async function thresholdRow(page: Page, g: Geometry, py: number) {
+  const left = g.at(-1, 0).px
+  return countColor(page, 0, { x: left, y: py - 2.5, w: g.grid.right - left - 2, h: 5 }, THRESHOLD)
+}
+/** Crosshair-coloured pixels on the overlay, on the column / row through a point. */
+async function crosshairColumn(page: Page, g: Geometry, px: number) {
+  const { top, bottom } = g.grid
+  return countColor(page, 1, { x: px - 2.5, y: top + 2, w: 5, h: bottom - top - 4 }, CROSSHAIR, 30)
+}
+async function crosshairRow(page: Page, g: Geometry, py: number) {
+  const { left, right } = g.grid
+  return countColor(page, 1, { x: left + 2, y: py - 2.5, w: right - left - 4, h: 5 }, CROSSHAIR, 30)
+}
+/** Pixels of a ring's colour on the overlay, in a box round a point. A ring is
+ * the marker grown by 4 and 2.5 thick: well inside this box. */
+async function ringNear(page: Page, g: Geometry, x: number, y: number, rgb: RGB) {
+  const { px, py } = g.at(x, y)
+  return countColor(page, 1, { x: px - 14, y: py - 14, w: 28, h: 28 }, rgb, 30)
+}
+
+const pos = (p: { px: number; py: number }) => ({ x: p.px, y: p.py })
+
+/** Move to a point in data space, scrolling it into view first. */
+async function hoverData(page: Page, x: number, y: number) {
+  const g = await geometry(page)
+  await overlay(page).hover({ position: pos(g.at(x, y)) })
+}
+async function clickData(page: Page, x: number, y: number) {
+  const g = await geometry(page)
+  await overlay(page).click({ position: pos(g.at(x, y)) })
+}
+
+/** Every fillText the page sends to a canvas, with the transform in force. */
+interface TextCall {
+  text: string
+  a: number
+  b: number
+}
+const drawnText = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __texts: TextCall[] }).__texts)
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __texts: unknown[] }
+    w.__texts = []
+    const original = CanvasRenderingContext2D.prototype.fillText
+    CanvasRenderingContext2D.prototype.fillText = function (
+      this: CanvasRenderingContext2D,
+      text: string,
+      x: number,
+      y: number,
+      maxWidth?: number,
+    ) {
+      const m = this.getTransform()
+      w.__texts.push({ text, a: m.a, b: m.b })
+      return maxWidth === undefined
+        ? original.call(this, text, x, y)
+        : original.call(this, text, x, y, maxWidth)
+    }
+  })
+})
+
+/** Open the tool with the fixture and wait until it has loaded and painted. */
+async function openLoaded(page: Page) {
+  await page.goto('/ro2')
+  await expect(page.getByRole('heading', { name: 'Rule-of-Two (RO2)', level: 1 })).toBeVisible()
+  await expect(page.getByText('9 rows', { exact: true })).toBeVisible()
+  // Painted: the locked crosshair is on the overlay (the overlay draws after the base).
+  const g = await geometry(page)
+  await expect.poll(() => crosshairColumn(page, g, g.at(2, 0).px)).toBeGreaterThan(LINE_PRESENT)
+  return g
+}
+
+test('AC1 the page: name, registration, and the parts in order', async ({ page }) => {
+  await openLoaded(page)
+  await expect(page).toHaveTitle(/Rule-of-Two \(RO2\)/)
+  const nav = page.getByRole('navigation', { name: 'Tools' })
+  await expect(nav.locator('[aria-current="page"]')).toHaveText('Rule-of-Two (RO2)')
+  const footer = page.getByRole('contentinfo')
+  await expect(footer).toContainText('LTKB (test fixture)')
+  await expect(footer).toContainText('unknown')
+
+  // Inputs, the unlock control, the plot, the logP help, the references: in that order.
+  const tops: number[] = []
+  for (const locator of [
+    thresholdDose(page),
+    name(page),
+    go(page),
+    toggle(page),
+    overlay(page),
+    page.getByText('LogP calculation:'),
+    page.getByRole('heading', { name: 'Reference:' }),
+  ]) {
+    const box = await locator.boundingBox()
+    expect(box).not.toBeNull()
+    tops.push(box!.y + (await page.evaluate(() => window.scrollY)))
+  }
+  expect([...tops].sort((a, b) => a - b)).toEqual(tops)
+
+  const refs = page.getByRole('link', { name: 'Abstract' })
+  await expect(refs).toHaveCount(3)
+})
+
+test('AC2 the fixture loads: 9 drugs, 5 Most-DILI and 4 No-DILI, the excluded 3 absent', async ({
+  page,
+}) => {
+  const g = await openLoaded(page)
+
+  // The DOM: the table carries the plotted drugs, with the class in words.
+  await expect(cellsIn(page, 'Most-DILI Concern')).toHaveCount(5)
+  await expect(cellsIn(page, 'No-DILI Concern')).toHaveCount(4)
+  for (const excluded of ['FxNoDose', 'FxNoLogP', 'FxBadLogP']) {
+    await expect(page.getByRole('cell', { name: excluded, exact: true })).toHaveCount(0)
+  }
+  await expect(page.getByRole('cell', { name: 'FxBoundary', exact: true })).toHaveCount(1)
+
+  // The canvas: a marker of the right colour is drawn at each plotted drug. The
+  // twins overlap (the second hides the first's centre), so only the one on top is checked here.
+  const plotted: [string, number, number, RGB][] = [
+    ['FxHighHigh', 3, 5, MOST],
+    ['FxHighLow', 3, 1, NO],
+    ['FxLowHigh', 1, 5, MOST],
+    ['FxLowLow', 1, 1, NO],
+    ['FxBoundary', 2, 3, MOST],
+    ['FxTwinB', Math.log10(510), 4.1, NO],
+    ['FxMinDose', -3, 0, NO],
+    ['FxMinLogP', Math.log10(20), -10, MOST],
+  ]
+  for (const [drug, x, y, color] of plotted) {
+    const { px, py } = g.at(x, y)
+    const n = await countColor(page, 0, { x: px - 2, y: py - 2, w: 4, h: 4 }, color, 50, 200)
+    expect(n, `a marker for ${drug}`).toBeGreaterThan(4)
+  }
+
+  // (The control for the failure test: with data, markers are drawn below the legend.)
+  expect(await markersBelowLegend(page, g, MOST)).toBeGreaterThan(50)
+  expect(await markersBelowLegend(page, g, NO)).toBeGreaterThan(50)
+
+  // Default thresholds: dashed lines at dose 100 and logP 3, the crosshair over them.
+  expect(await thresholdColumn(page, g, g.at(2, 0).px)).toBeGreaterThan(LINE_PRESENT)
+  expect(await thresholdRow(page, g, g.at(0, 3).py)).toBeGreaterThan(LINE_PRESENT)
+  // ...and nowhere else: a column and a row away from them carry none.
+  expect(await thresholdColumn(page, g, g.at(3.5, 0).px)).toBeLessThan(NO_LINE)
+  expect(await thresholdRow(page, g, g.at(0, 6).py)).toBeLessThan(NO_LINE)
+  expect(await crosshairColumn(page, g, g.at(2, 0).px)).toBeGreaterThan(LINE_PRESENT)
+  expect(await crosshairRow(page, g, g.at(0, 3).py)).toBeGreaterThan(LINE_PRESENT)
+
+  // The upper-right region is tinted (translucent red); the lower-left is not.
+  const inside = await pixelAt(page, 0, ...(Object.values(g.at(4.5, 7)) as [number, number]))
+  expect(inside[3]).toBeGreaterThan(20)
+  expect(inside[3]).toBeLessThan(60)
+  expect(inside[0]).toBeGreaterThan(150)
+  const outside = await pixelAt(page, 0, ...(Object.values(g.at(0.5, -7)) as [number, number]))
+  expect(outside[3]).toBe(0)
+
+  // The legend: a Most-DILI marker above a No-DILI marker, in the grid's top-left corner.
+  const { left, top } = g.grid
+  expect(
+    await countColor(page, 0, { x: left + 8, y: top + 8, w: 8, h: 8 }, MOST, 50, 200),
+  ).toBeGreaterThan(8)
+  expect(
+    await countColor(page, 0, { x: left + 8, y: top + 30, w: 8, h: 8 }, NO, 50, 200),
+  ).toBeGreaterThan(8)
+
+  // The locked state is in text and in aria-pressed.
+  await expect(toggle(page)).toHaveText('Move thresholds (locked)')
+  await expect(toggle(page)).toHaveAttribute('aria-pressed', 'false')
+  await expect(dataStatus(page)).toHaveText('')
+})
+
+test('AC3 tick labels and axis titles, as the page sends them to the canvas', async ({ page }) => {
+  await openLoaded(page)
+  const calls = await drawnText(page)
+  // One full base draw: from the first X tick label to the last legend label.
+  const start = calls.map((c) => c.text).lastIndexOf('0.001')
+  const draw = calls.slice(start)
+  expect(draw.map((c) => c.text)).toEqual([
+    '0.001',
+    '0.01',
+    '0.1',
+    '1.0',
+    '10.0',
+    '100.0',
+    '1000.0',
+    '10000.0',
+    '', // the last tick is blank
+    ...['-10', '-8', '-6', '-4', '-2', '0', '2', '4', '6', '8', '10'],
+    'daily dose (mg)',
+    'lipophilicity (measured by logP)',
+    'Most-DILI Concern',
+    'No-DILI Concern',
+  ])
+  // Only the Y title is rotated, a quarter turn anticlockwise: it reads bottom to top.
+  for (const c of draw) {
+    if (c.text === 'lipophilicity (measured by logP)') {
+      expect(Math.abs(c.a)).toBeLessThan(1e-6)
+      expect(c.b).toBeLessThan(0)
+    } else {
+      expect(c.b).toBe(0)
+      expect(c.a).toBeGreaterThan(0)
+    }
+  }
+})
+
+test('AC4 AC11 hovering a point shows its tooltip with raw values and a ring', async ({ page }) => {
+  const g = await openLoaded(page)
+
+  // Most-DILI: a red ring appears while the pointer is on it and goes with it.
+  expect(await ringNear(page, g, 3, 5, MOST)).toBe(0)
+  await hoverData(page, 3, 5)
+  await expect(tooltip(page)).toHaveText('FxHighHigh(DD=1000 mg, logP=5)')
+  await expect.poll(() => ringNear(page, g, 3, 5, MOST)).toBeGreaterThan(10)
+
+  // No-DILI: a blue ring.
+  await hoverData(page, 1, 1)
+  await expect(tooltip(page)).toHaveText('FxLowLow(DD=10 mg, logP=1)')
+  await expect.poll(() => ringNear(page, g, 1, 1, NO)).toBeGreaterThan(10)
+  expect(await ringNear(page, g, 3, 5, MOST)).toBe(0)
+
+  // Raw values, no rounding and no trailing zeros, at the axis bounds too.
+  await hoverData(page, Math.log10(510), 4.1)
+  await expect(tooltip(page)).toHaveText('FxTwinB(DD=510 mg, logP=4.1)')
+  await hoverData(page, -3, 0)
+  await expect(tooltip(page)).toHaveText('FxMinDose(DD=0.001 mg, logP=0)')
+  await hoverData(page, Math.log10(20), -10)
+  await expect(tooltip(page)).toHaveText('FxMinLogP(DD=20 mg, logP=-10)')
+  await hoverData(page, 2, 3)
+  await expect(tooltip(page)).toHaveText('FxBoundary(DD=100 mg, logP=3)')
+
+  // Two nearly coincident points are told apart by the pointer.
+  await hoverData(page, Math.log10(500), 4)
+  await expect(tooltip(page)).toHaveText('FxTwinA(DD=500 mg, logP=4)')
+
+  // Empty space: no tooltip, no ring. Leaving the plot withdraws them too.
+  await hoverData(page, 0.5, -7)
+  await expect(tooltip(page)).toHaveCount(0)
+  await hoverData(page, 3, 5)
+  await expect(tooltip(page)).toHaveCount(1)
+  await page.mouse.move(0, 0)
+  await expect(tooltip(page)).toHaveCount(0)
+  await expect.poll(() => ringNear(page, g, 3, 5, MOST)).toBe(0)
+})
+
+test('AC6 unlock, the crosshair follows, a click moves the thresholds and locks again', async ({
+  page,
+}) => {
+  const g = await openLoaded(page)
+  const popups: string[] = []
+  page.on('popup', (p) => popups.push(p.url()))
+  await expect(cellsIn(page, IN_REGION)).toHaveCount(4)
+
+  // Locked: the pointer does not move the crosshair; a click on empty space does nothing.
+  const far = g.at(4.2, -6)
+  await overlay(page).hover({ position: pos(far) })
+  await page.waitForTimeout(100)
+  expect(await crosshairColumn(page, g, far.px)).toBeLessThan(NO_LINE)
+  await overlay(page).click({ position: pos(far) })
+  await expect(thresholdDose(page)).toHaveValue('100')
+  await expect(thresholdLogP(page)).toHaveValue('3')
+  await expect(cellsIn(page, IN_REGION)).toHaveCount(4)
+  await expect(toggle(page)).toHaveText('Move thresholds (locked)')
+
+  // Unlock: the state is in text and aria-pressed, and the crosshair follows the pointer.
+  await toggle(page).click()
+  await expect(toggle(page)).toHaveText('Move thresholds (unlocked)')
+  await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true')
+  await overlay(page).hover({ position: pos(far) })
+  await expect.poll(() => crosshairColumn(page, g, far.px)).toBeGreaterThan(LINE_PRESENT)
+  expect(await crosshairRow(page, g, far.py)).toBeGreaterThan(LINE_PRESENT)
+  expect(await crosshairColumn(page, g, g.at(2, 0).px)).toBeLessThan(NO_LINE)
+  // The thresholds have not moved yet.
+  expect(await thresholdColumn(page, g, g.at(2, 0).px)).toBeGreaterThan(LINE_PRESENT)
+
+  // A click on empty space moves the thresholds there and locks again.
+  const target = g.at(4, 7)
+  await overlay(page).click({ position: pos(target) })
+  await expect(toggle(page)).toHaveText('Move thresholds (locked)')
+  await expect(toggle(page)).toHaveAttribute('aria-pressed', 'false')
+  const want = g.fromPixel(target.px, target.py)
+  const movedDose = Number(await thresholdDose(page).inputValue())
+  const movedLogP = Number(await thresholdLogP(page).inputValue())
+  expect(Math.log10(movedDose)).toBeCloseTo(want.x, 1)
+  expect(movedLogP).toBeCloseTo(want.y, 1)
+  // The region membership in the table follows (4 drugs were in; none are now).
+  await expect(cellsIn(page, IN_REGION)).toHaveCount(0)
+  // The dashed lines moved: present at the new place, gone from the old.
+  await expect
+    .poll(() => thresholdColumn(page, g, target.px))
+    .toBeGreaterThan(LINE_PRESENT)
+  expect(await thresholdRow(page, g, target.py)).toBeGreaterThan(LINE_PRESENT)
+  expect(await thresholdColumn(page, g, g.at(2, 0).px)).toBeLessThan(NO_LINE)
+  expect(await thresholdRow(page, g, g.at(0, 3).py)).toBeLessThan(NO_LINE)
+  // The region tint moved with them: tinted just inside the new corner, clear of it at the old one.
+  expect((await pixelAt(page, 0, ...(Object.values(g.at(4.5, 8.5)) as [number, number])))[3]).toBeGreaterThan(20)
+  expect((await pixelAt(page, 0, ...(Object.values(g.at(3.5, 5.5)) as [number, number])))[3]).toBe(0)
+  // The crosshair is at the new thresholds again, and a click opened no page.
+  await expect.poll(() => crosshairColumn(page, g, target.px)).toBeGreaterThan(LINE_PRESENT)
+  expect(popups).toEqual([])
+})
+
+test('AC5 (withdrawn) clicking a point rings it, keeps the lock, and opens no page', async ({
+  page,
+}) => {
+  const g = await openLoaded(page)
+  const popups: string[] = []
+  page.on('popup', (p) => popups.push(p.url()))
+  await clickData(page, 3, 5)
+  await page.mouse.move(0, 0) // the hover ring goes; a permanent one stays
+  await expect(tooltip(page)).toHaveCount(0)
+  await expect.poll(() => ringNear(page, g, 3, 5, MOST)).toBeGreaterThan(10)
+  await expect(toggle(page)).toHaveText('Move thresholds (locked)')
+  await expect(thresholdDose(page)).toHaveValue('100')
+  expect(popups).toEqual([])
+})
+
+test('AC7 GO adds a diamond inside and outside the region; an empty name gives NewDrug', async ({
+  page,
+}) => {
+  const g = await openLoaded(page)
+
+  await name(page).fill('X')
+  await dose(page).fill('500')
+  await logP(page).fill('4.5')
+  await go(page).click()
+  const first = page.getByRole('row').nth(1) // user drugs are listed first
+  await expect(page.getByText('10 rows', { exact: true })).toBeVisible()
+  await expect(first).toContainText('X')
+  await expect(first).toContainText('User drug')
+  await expect(first).toContainText(IN_REGION)
+  await hoverData(page, Math.log10(500), 4.5)
+  await expect(tooltip(page)).toHaveText('X(DD=500 mg, logP=4.5)')
+  const a = g.at(Math.log10(500), 4.5)
+  expect(
+    await countColor(page, 0, { x: a.px - 2, y: a.py - 2, w: 4, h: 4 }, USER, 50, 200),
+  ).toBeGreaterThan(4)
+
+  // Outside the region, with the name left empty.
+  await name(page).fill('')
+  await dose(page).fill('10')
+  await logP(page).fill('1')
+  await go(page).click()
+  await expect(page.getByText('11 rows', { exact: true })).toBeVisible()
+  const second = page.getByRole('row').nth(2) // after the first user drug
+  await expect(second).toContainText('NewDrug')
+  await expect(second).toContainText('Outside the high-risk region')
+  // The drug already there on the plot at (10, 1) is FxLowLow; the user drug (a diamond) wins the pick.
+  await hoverData(page, 1, 1)
+  await expect(tooltip(page)).toHaveText('NewDrug(DD=10 mg, logP=1)')
+
+  // GO again: both diamonds stay, and a third is added.
+  await go(page).click()
+  await expect(page.getByText('12 rows', { exact: true })).toBeVisible()
+  expect(
+    await countColor(page, 0, { x: a.px - 2, y: a.py - 2, w: 4, h: 4 }, USER, 50, 200),
+  ).toBeGreaterThan(4)
+})
+
+test('AC8 an out-of-range drug is not drawn; non-numeric input is rejected with a message', async ({
+  page,
+}) => {
+  const g = await openLoaded(page)
+
+  // Dose below the range: kept in the table, noted, nothing drawn, no action for it.
+  await dose(page).fill('0.0001')
+  await logP(page).fill('3')
+  await go(page).click()
+  await expect(page.getByText(MSG_OUT_OF_RANGE)).toBeVisible()
+  await expect(page.getByText('10 rows', { exact: true })).toBeVisible()
+  const row = page.getByRole('row').nth(1)
+  await expect(row).toContainText('not plotted')
+  await expect(row.getByRole('button')).toHaveCount(0)
+  expect(await countColor(page, 0, { x: 0, y: 0, w: g.width, h: g.height }, USER, 50, 200)).toBe(0)
+
+  // logP above the range, likewise.
+  await dose(page).fill('100')
+  await logP(page).fill('50')
+  await go(page).click()
+  await expect(page.getByText('11 rows', { exact: true })).toBeVisible()
+  expect(await countColor(page, 0, { x: 0, y: 0, w: g.width, h: g.height }, USER, 50, 200)).toBe(0)
+
+  // Non-numeric input: a message beside the field, and nothing is added.
+  await dose(page).fill('abc')
+  await logP(page).fill('3')
+  await go(page).click()
+  await expect(page.getByText(MSG_DOSE_INVALID)).toBeVisible()
+  await expect(page.getByText('11 rows', { exact: true })).toBeVisible()
+  await expect(dose(page)).toHaveValue('abc')
+
+  await dose(page).fill('100')
+  await logP(page).fill('xyz')
+  await go(page).click()
+  await expect(page.getByText(MSG_LOGP_INVALID)).toBeVisible()
+  await expect(page.getByText(MSG_DOSE_INVALID)).toHaveCount(0)
+  await expect(page.getByText('11 rows', { exact: true })).toBeVisible()
+})
+
+test('AC9 RESET empties the inputs, the user drugs and the rings, and restores the thresholds', async ({
+  page,
+}) => {
+  const g = await openLoaded(page)
+  await name(page).fill('X')
+  await dose(page).fill('500')
+  await logP(page).fill('4.5')
+  await go(page).click()
+  await expect(page.getByText('10 rows', { exact: true })).toBeVisible()
+  await clickData(page, 3, 5) // a permanent ring
+  await toggle(page).click()
+  await clickData(page, 4, 7) // moved thresholds
+  await dose(page).fill('abc')
+  await go(page).click()
+  await expect(page.getByText(MSG_DOSE_INVALID)).toBeVisible()
+  await page.mouse.move(0, 0)
+  await expect.poll(() => ringNear(page, g, 3, 5, MOST)).toBeGreaterThan(10)
+
+  await reset(page).click()
+  await expect(page.getByText('9 rows', { exact: true })).toBeVisible()
+  for (const field of [name(page), dose(page), logP(page)]) await expect(field).toHaveValue('')
+  await expect(page.getByText(MSG_DOSE_INVALID)).toHaveCount(0)
+  await expect(thresholdDose(page)).toHaveValue('100')
+  await expect(thresholdLogP(page)).toHaveValue('3')
+  await expect(toggle(page)).toHaveText('Move thresholds (locked)')
+  await expect(cellsIn(page, IN_REGION)).toHaveCount(4)
+  await expect.poll(() => ringNear(page, g, 3, 5, MOST)).toBe(0)
+  await expect.poll(() => thresholdColumn(page, g, g.at(2, 0).px)).toBeGreaterThan(LINE_PRESENT)
+  expect(await thresholdColumn(page, g, g.at(4, 0).px)).toBeLessThan(NO_LINE)
+  expect(await crosshairColumn(page, g, g.at(2, 0).px)).toBeGreaterThan(LINE_PRESENT)
+})
+
+test('the thresholds can be typed, and an invalid one is rejected with a message', async ({
+  page,
+}) => {
+  const g = await openLoaded(page)
+  await thresholdDose(page).fill('10000')
+  await thresholdLogP(page).fill('4.5')
+  await page.getByRole('button', { name: 'Set thresholds' }).click()
+  await expect(cellsIn(page, IN_REGION)).toHaveCount(0)
+  await expect.poll(() => thresholdColumn(page, g, g.at(4, 0).px)).toBeGreaterThan(LINE_PRESENT)
+  await thresholdDose(page).fill('0')
+  await page.getByRole('button', { name: 'Set thresholds' }).click()
+  await expect(page.getByText('Threshold dose must be a number above zero.')).toBeVisible()
+  await expect(cellsIn(page, IN_REGION)).toHaveCount(0)
+})
+
+// --- RO-03: the dataset request fails while the dataset file is present ---------------
+// A missing file is the shell's TB-17 path, which never renders this page; the request
+// is made to fail instead, so the tool's own page runs without data.
+
+for (const [how, fail] of [
+  ['the connection is refused', (page: Page) => page.route('**/api/ro2/drugs', (r) => r.abort())],
+  [
+    'the server answers 500',
+    (page: Page) =>
+      page.route('**/api/ro2/drugs', (r) =>
+        r.fulfill({ status: 500, contentType: 'application/json', body: '{}' }),
+      ),
+  ],
+] as const) {
+  test(`RO-03 AC12 when ${how}: a visible message, the threshold lines, an unlocked crosshair`, async ({
+    page,
+  }) => {
+    const requested: string[] = []
+    page.on('request', (r) => r.url().endsWith('/api/ro2/drugs') && requested.push(r.url()))
+    await fail(page)
+    await page.goto('/ro2')
+    await expect(page.getByRole('heading', { name: 'Rule-of-Two (RO2)', level: 1 })).toBeVisible()
+
+    // The visible message, in the live region, and no data.
+    await expect(dataStatus(page)).toHaveText(MSG_DATA_FAILED)
+    await expect(page.getByText('0 rows', { exact: true })).toBeVisible()
+    expect(requested.length).toBeGreaterThan(0) // the page did ask, and the request failed
+    // The page is the tool's own (not the shell's data-failure page): its controls are there.
+    await expect(go(page)).toBeVisible()
+
+    // The crosshair is unlocked: text and aria-pressed.
+    await expect(toggle(page)).toHaveText('Move thresholds (unlocked)')
+    await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true')
+
+    // The threshold lines are drawn, at dose 100 and logP 3, with no points.
+    const g = await geometry(page)
+    await expect
+      .poll(() => thresholdColumn(page, g, g.at(2, 0).px))
+      .toBeGreaterThan(LINE_PRESENT)
+    expect(await thresholdRow(page, g, g.at(0, 3).py)).toBeGreaterThan(LINE_PRESENT)
+    for (const color of [MOST, NO]) {
+      expect(await markersBelowLegend(page, g, color)).toBe(0)
+    }
+
+    // No crosshair until the pointer is on the plot (nothing to lock onto), then it follows.
+    expect(await crosshairColumn(page, g, g.at(2, 0).px)).toBeLessThan(NO_LINE)
+    const here = g.at(4.2, -6)
+    await overlay(page).hover({ position: pos(here) })
+    await expect.poll(() => crosshairColumn(page, g, here.px)).toBeGreaterThan(LINE_PRESENT)
+    expect(await crosshairRow(page, g, here.py)).toBeGreaterThan(LINE_PRESENT)
+    const there = g.at(0.5, 7)
+    await overlay(page).hover({ position: pos(there) })
+    await expect.poll(() => crosshairColumn(page, g, there.px)).toBeGreaterThan(LINE_PRESENT)
+    expect(await crosshairColumn(page, g, here.px)).toBeLessThan(NO_LINE)
+
+    // The thresholds can still be moved, and the page stays unlocked.
+    await overlay(page).click({ position: pos(there) })
+    await expect(thresholdDose(page)).not.toHaveValue('100')
+    await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true')
+    await expect
+      .poll(() => thresholdColumn(page, g, there.px))
+      .toBeGreaterThan(LINE_PRESENT)
+    expect(await thresholdColumn(page, g, g.at(2, 0).px)).toBeLessThan(NO_LINE)
+  })
+}
+
+// --- Browser-only checks carried from earlier reviews --------------------------------
+
+test('the two canvases are stacked exactly, one on top of the other', async ({ page }) => {
+  await openLoaded(page)
+  await overlay(page).scrollIntoViewIfNeeded() // elementFromPoint needs the point in view
+  const [b, o] = [await base(page).boundingBox(), await overlay(page).boundingBox()]
+  expect(b).not.toBeNull()
+  expect(o).not.toBeNull()
+  expect(o!.x).toBeCloseTo(b!.x, 1)
+  expect(o!.y).toBeCloseTo(b!.y, 1)
+  expect(o!.width).toBeCloseTo(b!.width, 1)
+  expect(o!.height).toBeCloseTo(b!.height, 1)
+  // The container is exactly one canvas tall: nothing stacked below it, no line-height gap.
+  const container = await base(page).locator('..').boundingBox()
+  expect(container!.height).toBeCloseTo(b!.height, 1)
+  const style = (l: Locator) =>
+    l.evaluate((el) => {
+      const s = getComputedStyle(el)
+      return { position: s.position, display: s.display, top: s.top, left: s.left }
+    })
+  expect(await style(base(page).locator('..'))).toMatchObject({ position: 'relative' })
+  expect(await style(base(page))).toMatchObject({ display: 'block' })
+  expect(await style(overlay(page))).toMatchObject({
+    position: 'absolute',
+    display: 'block',
+    top: '0px',
+    left: '0px',
+  })
+  // The overlay is the one on top: it is what a pointer reaches.
+  const topmost = await page.evaluate(
+    ([x, y]) => {
+      const el = document.elementFromPoint(x, y)
+      return el ? Array.from(document.querySelectorAll('canvas')).indexOf(el as HTMLCanvasElement) : -1
+    },
+    [b!.x + b!.width / 2, b!.y + b!.height / 2] as const,
+  )
+  expect(topmost).toBe(1)
+  // Same size, and the page makes them as wide as the container.
+  expect(b!.width).toBeGreaterThan(300)
+})
+
+test('the tooltip is styled, and stays inside the plot at every edge', async ({ page }) => {
+  await openLoaded(page)
+  await hoverData(page, 3, 5)
+  const tip = tooltip(page)
+  await expect(tip).toBeVisible()
+  const look = await tip.evaluate((el) => {
+    const s = getComputedStyle(el)
+    return {
+      position: s.position,
+      background: s.backgroundColor,
+      color: s.color,
+      fontSize: parseFloat(s.fontSize),
+      bodyFontSize: parseFloat(getComputedStyle(document.body).fontSize),
+      padding: parseFloat(s.paddingTop),
+      radius: parseFloat(s.borderTopLeftRadius),
+      whiteSpace: s.whiteSpace,
+      pointerEvents: s.pointerEvents,
+    }
+  })
+  expect(look.position).toBe('absolute')
+  expect(look.background).toBe('rgb(27, 27, 27)') // bg-base-darkest
+  expect(look.color).toBe('rgb(255, 255, 255)') // text-white
+  expect(look.fontSize).toBeGreaterThan(0)
+  expect(look.fontSize).toBeLessThan(look.bodyFontSize) // font-sans-2xs
+  expect(look.padding).toBeGreaterThan(0) // padding-05
+  expect(look.radius).toBeGreaterThan(0) // radius-md
+  expect(look.whiteSpace).toBe('nowrap') // text-no-wrap
+  expect(look.pointerEvents).toBe('none')
+
+  // Containment: left edge (dose 0.001), bottom edge (logP -10), and the top-right
+  // corner, with a user drug made for it.
+  await dose(page).fill('500000')
+  await logP(page).fill('9.9')
+  await go(page).click()
+  const spots: [string, number, number][] = [
+    ['FxMinDose', -3, 0],
+    ['FxMinLogP', Math.log10(20), -10],
+    ['NewDrug', Math.log10(500000), 9.9],
+  ]
+  for (const [drug, x, y] of spots) {
+    await hoverData(page, x, y)
+    await expect(tip).toContainText(drug)
+    const box = (await tip.boundingBox())!
+    const c = (await overlay(page).boundingBox())!
+    expect(box.x, `${drug} left`).toBeGreaterThanOrEqual(c.x - 1)
+    expect(box.y, `${drug} top`).toBeGreaterThanOrEqual(c.y - 1)
+    expect(box.x + box.width, `${drug} right`).toBeLessThanOrEqual(c.x + c.width + 1)
+    expect(box.y + box.height, `${drug} bottom`).toBeLessThanOrEqual(c.y + c.height + 1)
+  }
+})
+
+test('a table row action is named Highlight plus the drug, with the space, and rings it', async ({
+  page,
+}) => {
+  const g = await openLoaded(page)
+  const row = page.getByRole('row').filter({ hasText: 'FxTwinA' })
+  // The browser's own accessibility tree, not the markup.
+  const tree = await row.ariaSnapshot()
+  expect(tree).toContain('button "Highlight FxTwinA"')
+  expect(tree).not.toContain('HighlightFxTwinA')
+  await expect(page.getByRole('button', { name: 'Highlight FxTwinA', exact: true })).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'HighlightFxTwinA' })).toHaveCount(0)
+
+  // The action rings the point without a pointer, and the ring stays.
+  expect(await ringNear(page, g, Math.log10(500), 4, MOST)).toBe(0)
+  await page.getByRole('button', { name: 'Highlight FxTwinA', exact: true }).click()
+  await expect.poll(() => ringNear(page, g, Math.log10(500), 4, MOST)).toBeGreaterThan(10)
+})
