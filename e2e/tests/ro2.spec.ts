@@ -787,3 +787,283 @@ test('a table row action is named Highlight plus the drug, with the space, and r
   await page.getByRole('button', { name: 'Highlight FxTwinA', exact: true }).click()
   await expect.poll(() => ringNear(page, g, Math.log10(500), 4, MOST)).toBeGreaterThan(10)
 })
+
+// --- RO-68: the plot follows the page's size (task 7.4) ------------------------------
+// Resize, a narrow window, and enlarged text. Screenshots go to the test's output
+// folder (ci-results/ after ci/e2e.sh) for a human to look at; the assertions below
+// are the part that can fail.
+
+/** Everything the base and overlay should show at the current size, checked against
+ * the geometry the page computes from the canvas's own box. */
+async function expectDrawnAt(page: Page, g: Geometry) {
+  // Dashed threshold lines at dose 100 and logP 3 (the fixture's defaults) and nowhere else.
+  await expect.poll(() => thresholdColumn(page, g, g.at(2, 0).px)).toBeGreaterThan(LINE_PRESENT / 2)
+  expect(await thresholdRow(page, g, g.at(0, 3).py)).toBeGreaterThan(LINE_PRESENT / 2)
+  expect(await thresholdColumn(page, g, g.at(3.5, 0).px)).toBeLessThan(NO_LINE)
+  expect(await thresholdRow(page, g, g.at(0, 6).py)).toBeLessThan(NO_LINE)
+  // Locked: the crosshair sits on the thresholds.
+  expect(await crosshairColumn(page, g, g.at(2, 0).px)).toBeGreaterThan(LINE_PRESENT / 2)
+  // Markers where the data says, one of each class.
+  const markers: [string, number, number, RGB][] = [
+    ['FxHighHigh', 3, 5, MOST],
+    ['FxHighLow', 3, 1, NO],
+    ['FxLowHigh', 1, 5, MOST],
+    ['FxLowLow', 1, 1, NO],
+  ]
+  for (const [drug, x, y, color] of markers) {
+    const { px, py } = g.at(x, y)
+    expect(
+      await countColor(page, 0, { x: px - 2, y: py - 2, w: 4, h: 4 }, color, 50, 200),
+      `a marker for ${drug} at ${g.width}px`,
+    ).toBeGreaterThan(4)
+  }
+  // The region tint: upper right tinted, lower left clear.
+  const inside = await pixelAt(page, 0, ...(Object.values(g.at(4.5, 7)) as [number, number]))
+  expect(inside[3]).toBeGreaterThan(20)
+  expect(inside[3]).toBeLessThan(60)
+  const outside = await pixelAt(page, 0, ...(Object.values(g.at(0.5, -7)) as [number, number]))
+  expect(outside[3]).toBe(0)
+  // The legend, in the grid's top-left corner.
+  const { left, top } = g.grid
+  expect(await countColor(page, 0, { x: left + 8, y: top + 8, w: 8, h: 8 }, MOST, 50, 200)).toBeGreaterThan(8)
+  expect(await countColor(page, 0, { x: left + 8, y: top + 30, w: 8, h: 8 }, NO, 50, 200)).toBeGreaterThan(8)
+}
+
+/** The backing store of both canvases is the CSS size times the pixel ratio, and the two
+ * canvases are the same size. */
+async function expectBackingStore(page: Page) {
+  const s = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('canvas')).map((c) => ({
+      w: c.width,
+      h: c.height,
+      cssW: c.getBoundingClientRect().width,
+      cssH: c.getBoundingClientRect().height,
+      dpr: window.devicePixelRatio,
+    })),
+  )
+  expect(s).toHaveLength(2)
+  for (const c of s) {
+    expect(c.w).toBe(Math.round(c.cssW * c.dpr))
+    expect(c.h).toBe(Math.round(c.cssH * c.dpr))
+  }
+  expect(s[0]).toEqual(s[1])
+}
+
+/** Whole-canvas colour counts, to compare a resized plot with one loaded fresh at that size. */
+async function fingerprint(page: Page) {
+  const g = await geometry(page)
+  const all = { x: 0, y: 0, w: g.width, h: g.height }
+  return {
+    width: g.width,
+    height: g.height,
+    most: await countColor(page, 0, all, MOST, 50, 200),
+    no: await countColor(page, 0, all, NO, 50, 200),
+    user: await countColor(page, 0, all, USER, 50, 200),
+    threshold: await countColor(page, 0, all, THRESHOLD),
+    crosshair: await countColor(page, 1, all, CROSSHAIR, 30),
+  }
+}
+
+/** What sticks out past the right edge of the window, other than the table. At 320 px
+ * the table (six columns) is wider than the window and makes the page scroll sideways;
+ * WCAG 1.4.10 allows that for a data table, so it is recorded in the task report and not
+ * asserted here. Everything else (the plot, the form, the text) must fit. */
+const pokingOutBesidesTable = (page: Page) =>
+  page.evaluate(() => {
+    const vw = document.documentElement.clientWidth
+    return Array.from(document.body.querySelectorAll('*'))
+      .filter((e) => e.getBoundingClientRect().right > vw + 1 && !e.closest('table'))
+      .map((e) => `${e.tagName} ${Math.round(e.getBoundingClientRect().right)}`)
+  })
+
+/** Save a screenshot where ci/e2e.sh copies it, and attach it to the report. */
+async function shoot(page: Page, testInfo: import('@playwright/test').TestInfo, file: string) {
+  const path = testInfo.outputPath(file)
+  await page.screenshot({ path, fullPage: true })
+  await testInfo.attach(file, { path, contentType: 'image/png' })
+}
+
+test('RO-68 resizing the window redraws the plot at the new size, with nothing left from the old', async ({
+  page,
+  browser,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  const wide = await openLoaded(page)
+  await expectBackingStore(page)
+  await expectDrawnAt(page, wide)
+  await shoot(page, testInfo, 'resize-1-1280.png')
+
+  // Shrink: the plot follows the container, and is redrawn for it.
+  await page.setViewportSize({ width: 700, height: 900 })
+  await expect.poll(async () => (await geometry(page)).width).toBeLessThan(wide.width - 200)
+  const narrow = await geometry(page)
+  expect(Math.abs(narrow.height - narrow.width * 0.625)).toBeLessThanOrEqual(1)
+  await expectBackingStore(page)
+  await expectDrawnAt(page, narrow)
+  // Nothing left where the wide plot had its lines: the old threshold column is clear.
+  const oldCol = wide.at(2, 0).px
+  expect(Math.abs(oldCol - narrow.at(2, 0).px)).toBeGreaterThan(50)
+  expect(await thresholdColumn(page, narrow, oldCol)).toBeLessThan(NO_LINE)
+  await shoot(page, testInfo, 'resize-2-700.png')
+
+  // The same size reached by resizing is the same drawing as a fresh load at that size.
+  const fresh = await browser.newPage({ viewport: { width: 700, height: 900 } })
+  await fresh.goto('/ro2')
+  await expect(fresh.getByText('9 rows', { exact: true })).toBeVisible()
+  const freshGeo = await geometry(fresh)
+  await expect
+    .poll(() => crosshairColumn(fresh, freshGeo, freshGeo.at(2, 0).px))
+    .toBeGreaterThan(LINE_PRESENT / 2)
+  const want = await fingerprint(fresh)
+  await fresh.close()
+  await expect.poll(() => fingerprint(page)).toEqual(want)
+
+  // Tick labels and titles are all sent again at the new size, once, in full.
+  const texts = (await drawnText(page)).map((c) => c.text)
+  const last = texts.slice(texts.lastIndexOf('0.001'))
+  expect(last).toHaveLength(8 + 1 + 11 + 2 + 2)
+  expect(last.slice(-4, -2)).toEqual(['daily dose (mg)', 'lipophilicity (measured by logP)'])
+
+  // Grow again: back to the first drawing.
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await expect.poll(async () => (await geometry(page)).width).toBeCloseTo(wide.width, 0)
+  await expectBackingStore(page)
+  await expectDrawnAt(page, await geometry(page))
+  expect(await thresholdColumn(page, wide, narrow.at(2, 0).px)).toBeLessThan(NO_LINE)
+
+  // Hover still lands on the right point after all that resizing.
+  await hoverData(page, 3, 5)
+  await expect(tooltip(page)).toHaveText('FxHighHigh(DD=1000 mg, logP=5)')
+})
+
+test('RO-68 a 320 px window: the plot fits, is drawn, and can be used', async ({ page }, testInfo) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.setViewportSize({ width: 320, height: 800 })
+  const g = await openLoaded(page)
+  expect(g.width).toBeGreaterThan(MARGIN.left + MARGIN.right) // the small-container guard is not engaged
+  expect(g.width).toBeLessThanOrEqual(320)
+  expect(await pokingOutBesidesTable(page)).toEqual([])
+  await expectBackingStore(page)
+  await expectDrawnAt(page, g)
+  await shoot(page, testInfo, 'narrow-320.png')
+
+  // The controls are reachable and the plot answers a pointer.
+  await expect(go(page)).toBeVisible()
+  await hoverData(page, 3, 5)
+  await expect(tooltip(page)).toHaveText('FxHighHigh(DD=1000 mg, logP=5)')
+  const tip = (await tooltip(page).boundingBox())!
+  const c = (await overlay(page).boundingBox())!
+  expect(tip.x).toBeGreaterThanOrEqual(c.x - 1)
+  expect(tip.x + tip.width).toBeLessThanOrEqual(c.x + c.width + 1)
+  await page.mouse.move(0, 0)
+  await page.getByRole('button', { name: 'Highlight FxLowHigh', exact: true }).click()
+  await expect.poll(() => ringNear(page, g, 1, 5, MOST)).toBeGreaterThan(10)
+  expect(errors).toEqual([])
+})
+
+test('RO-68 a container smaller than the margins draws nothing, throws nothing, and recovers', async ({
+  page,
+}, testInfo) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const wide = await openLoaded(page)
+  await page.setViewportSize({ width: 100, height: 800 })
+  await expect.poll(async () => (await geometry(page)).width).toBeLessThanOrEqual(MARGIN.left + MARGIN.right)
+  const tiny = await geometry(page)
+  // The guard: both canvases are completely clear.
+  const blank = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('canvas')).map((c) => {
+      const { data } = c.getContext('2d')!.getImageData(0, 0, c.width, c.height)
+      return data.some((v) => v !== 0)
+    }),
+  )
+  expect(blank).toEqual([false, false])
+  // The rest of the page is still there.
+  await expect(page.getByRole('heading', { name: 'Rule-of-Two (RO2)', level: 1 })).toBeVisible()
+  await expect(go(page)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Highlight FxLowHigh', exact: true })).toBeVisible()
+  await overlay(page).hover({ position: { x: tiny.width / 2, y: tiny.height / 2 } })
+  await overlay(page).click({ position: { x: tiny.width / 2, y: tiny.height / 2 } })
+  await shoot(page, testInfo, 'guard-100.png')
+  // Wide again: drawn in full.
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await expect.poll(async () => (await geometry(page)).width).toBeCloseTo(wide.width, 0)
+  await expectDrawnAt(page, await geometry(page))
+  expect(errors).toEqual([])
+})
+
+// 200% text. Playwright cannot drive the browser's own text-size setting, so this
+// sets the root font size to 32px, which is what that setting does to a page whose
+// type is sized in rem (the check below proves the page's type did double). It is
+// not true browser text zoom.
+async function textAtTwice(page: Page) {
+  const before = await page.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize))
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '32px'
+  })
+  const after = await page.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize))
+  expect(after).toBeCloseTo(before * 2, 0)
+  return after
+}
+
+/** No two visible controls overlap, and no text box is clipped by its own overflow. */
+async function expectNoOverlapOrClipping(page: Page) {
+  const problems = await page.evaluate(() => {
+    const out: string[] = []
+    const sel = 'input, button, a, label, th, td, h1, h2, p'
+    const els = Array.from(document.querySelectorAll<HTMLElement>(sel)).filter((e) => {
+      const r = e.getBoundingClientRect()
+      return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'
+    })
+    for (const e of els) {
+      if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible') {
+        out.push(`clipped: ${e.tagName} ${(e.textContent ?? '').slice(0, 30)}`)
+      }
+    }
+    const controls = els.filter((e) => e.matches('input, button'))
+    for (let i = 0; i < controls.length; i++) {
+      for (let j = i + 1; j < controls.length; j++) {
+        const a = controls[i].getBoundingClientRect()
+        const b = controls[j].getBoundingClientRect()
+        const w = Math.min(a.right, b.right) - Math.max(a.left, b.left)
+        const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+        if (w > 1 && h > 1) {
+          out.push(`overlap: ${controls[i].outerHTML.slice(0, 50)} / ${controls[j].outerHTML.slice(0, 50)}`)
+        }
+      }
+    }
+    return out
+  })
+  expect(problems).toEqual([])
+}
+
+for (const width of [1280, 320]) {
+  test(`RO-68 text at 200% in a ${width} px window: the layout holds and the plot and table work`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 })
+    await openLoaded(page)
+    await textAtTwice(page)
+    // The plot is redrawn for whatever the container became.
+    await expect.poll(async () => (await geometry(page)).width).toBeLessThanOrEqual(width)
+    const g = await geometry(page)
+    expect(g.width).toBeGreaterThan(MARGIN.left + MARGIN.right)
+    await expectBackingStore(page)
+    await expectDrawnAt(page, g)
+    expect(await pokingOutBesidesTable(page)).toEqual([])
+    await expectNoOverlapOrClipping(page)
+    await shoot(page, testInfo, `text200-${width}.png`)
+
+    // The controls and the table still do their jobs.
+    await name(page).fill('X')
+    await dose(page).fill('500')
+    await logP(page).fill('4.5')
+    await go(page).click()
+    await expect(page.getByText('10 rows', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Highlight FxLowHigh', exact: true }).click()
+    await expect.poll(() => ringNear(page, g, 1, 5, MOST)).toBeGreaterThan(10)
+    await hoverData(page, 3, 5)
+    await expect(tooltip(page)).toHaveText('FxHighHigh(DD=1000 mg, logP=5)')
+  })
+}
