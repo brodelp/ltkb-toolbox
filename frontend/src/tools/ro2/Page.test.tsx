@@ -1556,3 +1556,108 @@ describe('the table of plotted drugs (RO-69)', () => {
     expect(screen.queryByRole('heading', { name: 'Your drugs' })).toBeNull()
   })
 })
+
+describe('the table follows the plot (RO-70)', () => {
+  const REGION_IN = 'In the high-risk region'
+  const REGION_OUT = 'Outside the high-risk region'
+  const regions = () => tableRows().map((r) => r.region)
+
+  async function setThresholds(
+    user: ReturnType<typeof userEvent.setup>,
+    dose: string,
+    logP: string,
+  ) {
+    const d = screen.getByRole('textbox', { name: 'Threshold daily dose (mg)' })
+    const l = screen.getByRole('textbox', { name: 'Threshold logP' })
+    await user.clear(d)
+    await user.type(d, dose)
+    await user.clear(l)
+    await user.type(l, logP)
+    await user.click(screen.getByRole('button', { name: 'Set thresholds' }))
+  }
+  async function addDrug(
+    user: ReturnType<typeof userEvent.setup>,
+    name: string,
+    dose: string,
+    logP: string,
+  ) {
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), name)
+    await user.type(
+      screen.getByRole('textbox', { name: 'Daily dose (mg)' }),
+      dose,
+    )
+    await user.type(screen.getByRole('textbox', { name: 'logP' }), logP)
+    await user.click(screen.getByRole('button', { name: 'GO' }))
+    for (const label of ['Name', 'Daily dose (mg)', 'logP'])
+      await user.clear(screen.getByRole('textbox', { name: label }))
+  }
+
+  it('recalculates every dataset row when typed thresholds move', async () => {
+    await loaded() // drug1 500 mg / 4, drug2 10 mg / 1
+    const user = userEvent.setup()
+    expect(regions()).toEqual([REGION_IN, REGION_OUT])
+    await setThresholds(user, '5', '0') // both now right of and above it
+    expect(regions()).toEqual([REGION_IN, REGION_IN])
+    await setThresholds(user, '1000', '1') // both left of the dose threshold
+    expect(regions()).toEqual([REGION_OUT, REGION_OUT])
+    await setThresholds(user, '100', '5') // drug1 is now below the logP threshold
+    expect(regions()).toEqual([REGION_OUT, REGION_OUT])
+    await setThresholds(user, '100', '3.5') // and back above
+    expect(regions()).toEqual([REGION_IN, REGION_OUT])
+  })
+
+  it('recalculates every dataset row when a click on the plot moves the thresholds', async () => {
+    const { overlay } = await loaded()
+    await userEvent.click(toggle())
+    const at = T.toPixel(4, -5) // empty grid, well away from both drugs
+    fireEvent.click(overlay, { clientX: at.px, clientY: at.py })
+    expect(lastScene().thresholdX).toBeCloseTo(4)
+    expect(regions()).toEqual([REGION_OUT, REGION_OUT])
+  })
+
+  it('leaves a user drug with the mark it was given, whatever the thresholds do', async () => {
+    await loaded()
+    const user = userEvent.setup()
+    await addDrug(user, 'In', '500', '4.5') // in at the defaults
+    await addDrug(user, 'Out', '10', '1') // out at the defaults
+    await setThresholds(user, '5000', '9') // 'In' would now be out
+    await setThresholds(user, '1', '-5') // 'Out' would now be in
+    const users = userRows()
+    expect(users.map((r) => [r.name, r.region])).toEqual([
+      ['In', REGION_IN],
+      ['Out', REGION_OUT],
+    ])
+    // while the dataset rows moved with the thresholds
+    expect(regions().slice(0, 2)).toEqual([REGION_IN, REGION_IN])
+  })
+
+  it('adds a row marked as a user drug on GO, and keeps it after a failed GO', async () => {
+    await loaded()
+    const user = userEvent.setup()
+    expect(tableRows()).toHaveLength(2)
+    await addDrug(user, 'X', '500', '4.5')
+    expect(tableRows()).toHaveLength(3)
+    expect(screen.getByText('3 rows')).toBeInTheDocument()
+    expect(tableRows().at(-1)).toMatchObject({
+      name: 'X',
+      dose: '500',
+      logP: '4.5',
+      cls: 'User drug',
+      region: REGION_IN,
+    })
+    await user.click(screen.getByRole('button', { name: 'GO' })) // empty: rejected
+    expect(tableRows()).toHaveLength(3)
+  })
+
+  it('restores the initial contents on RESET: thresholds, drugs and every region', async () => {
+    await loaded()
+    const user = userEvent.setup()
+    const initial = tableRows().map(({ row: _row, ...cells }) => cells)
+    await addDrug(user, 'X', '500', '4.5')
+    await setThresholds(user, '5', '0')
+    expect(regions()).toEqual([REGION_IN, REGION_IN, REGION_IN])
+    await user.click(screen.getByRole('button', { name: 'RESET' }))
+    expect(tableRows().map(({ row: _row, ...cells }) => cells)).toEqual(initial)
+    expect(screen.getByText('2 rows')).toBeInTheDocument()
+  })
+})
