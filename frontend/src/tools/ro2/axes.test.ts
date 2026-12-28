@@ -301,7 +301,7 @@ describe('drawing is real, not just geometry', () => {
 })
 
 describe('drawBase layer order', () => {
-  it('starts with the grid, and the grid ends before the axis line begins', () => {
+  it('draws grid, then the two dashed threshold lines, then the axes (RO-09)', () => {
     const { ctx, calls } = createStubContext()
     drawBase(ctx, t, 2, 3)
     expect(calls[0]).toEqual({
@@ -312,30 +312,45 @@ describe('drawBase layer order', () => {
     const axisStyle = calls.findIndex(
       (c) => c.op === 'set' && c.args[0] === AXIS_COLOR,
     )
-    const strokesBefore = calls
-      .slice(0, axisStyle)
-      .filter((c) => c.op === 'stroke').length
-    // 20 grid strokes plus the 2 dashed threshold lines come before the axes.
-    expect(strokesBefore).toBeGreaterThanOrEqual(
-      X_TICKS.length + Y_TICKS.length,
+    const before = calls.slice(0, axisStyle)
+    // 20 grid strokes plus the 2 dashed threshold lines, exactly.
+    expect(before.filter((c) => c.op === 'stroke')).toHaveLength(
+      X_TICKS.length + Y_TICKS.length + 2,
     )
     // No label is written before the axes layer starts.
-    expect(calls.slice(0, axisStyle).some((c) => c.op === 'fillText')).toBe(
-      false,
+    expect(before.some((c) => c.op === 'fillText')).toBe(false)
+
+    // The last grid line is the horizontal one at y = 10, along the top edge.
+    const { left, right, top } = t.grid
+    const lastGridMove = calls.findIndex(
+      (c, k) =>
+        c.op === 'moveTo' &&
+        c.args[0] === left &&
+        c.args[1] === top &&
+        calls[k + 1].op === 'lineTo' &&
+        calls[k + 1].args[0] === right,
     )
-    // The last grid line (top of the Y ticks) is drawn before the axis path.
-    const lastGridMove = calls
+    expect(lastGridMove).toBeGreaterThan(-1)
+    const lastGridStroke = calls.findIndex(
+      (c, k) => k > lastGridMove && c.op === 'stroke',
+    )
+    // The dashed threshold lines come after it and before the axes.
+    const dashed = calls
       .map((c, k) => ({ c, k }))
       .filter(
-        ({ c }) =>
-          c.op === 'moveTo' &&
-          c.args[0] === t.grid.left &&
-          c.args[1] === t.toPixel(0, 10).py,
-      )[0].k
+        ({ c }) => c.op === 'setLineDash' && (c.args[0] as number[]).length > 0,
+      )
+      .map(({ k }) => k)
+    expect(dashed.length).toBeGreaterThan(0)
+    for (const k of dashed) {
+      expect(k).toBeGreaterThan(lastGridStroke)
+      expect(k).toBeLessThan(axisStyle)
+    }
+    // And the axis path starts after the thresholds.
     const axisMove = calls.findIndex(
       (c, k) => k > axisStyle && c.op === 'moveTo',
     )
-    expect(lastGridMove).toBeLessThan(axisMove)
+    expect(axisMove).toBeGreaterThan(axisStyle)
   })
 
   it('has tick constants that span the fixed ranges (RO-11)', () => {
