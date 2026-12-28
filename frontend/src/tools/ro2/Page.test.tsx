@@ -1195,14 +1195,72 @@ describe('a dataset that cannot be loaded (RO-03)', () => {
     expect(screen.getByRole('status')).toBeEmptyDOMElement()
   })
 
+  it('RESET after a failed load returns the thresholds to the defaults and leaves the crosshair unlocked', async () => {
+    const { overlay } = await failed()
+    click(overlay, 313.3, 271.7)
+    expect(lastScene().thresholdX).not.toBe(2)
+    await userEvent.click(screen.getByRole('button', { name: 'RESET' }))
+    expect(lastScene()).toMatchObject({ thresholdX: 2, thresholdY: 3 })
+    expect(
+      screen.getByRole('textbox', { name: 'Threshold daily dose (mg)' }),
+    ).toHaveValue('100')
+    expect(toggle()).toHaveAttribute('aria-pressed', 'true')
+    move(overlay, 300, 200)
+    expect(lastOverlay().crosshair).toEqual({ px: 300, py: 200 })
+  })
+
+  it('typed thresholds after a failed load apply and leave the crosshair unlocked', async () => {
+    const { overlay } = await failed()
+    const user = userEvent.setup()
+    const dose = screen.getByRole('textbox', {
+      name: 'Threshold daily dose (mg)',
+    })
+    await user.clear(dose)
+    await user.type(dose, '250')
+    await user.click(screen.getByRole('button', { name: 'Set thresholds' }))
+    expect(lastScene().thresholdX).toBe(Math.log10(250))
+    expect(toggle()).toHaveAttribute('aria-pressed', 'true')
+    move(overlay, 300, 200)
+    expect(lastOverlay().crosshair).toEqual({ px: 300, py: 200 })
+  })
+
+  it('a lock made before the request rejects does not survive the failure', async () => {
+    let rejectFetch: (e: Error) => void = () => undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise((_, reject) => {
+            rejectFetch = reject
+          }),
+      ),
+    )
+    const { container } = render(<Ro2Page />)
+    const overlay = container.querySelectorAll('canvas')[1]
+    const user = userEvent.setup()
+    await user.click(toggle())
+    click(overlay, 313.3, 271.7) // moves and locks, while still loading
+    expect(toggle()).toHaveAttribute('aria-pressed', 'false')
+    await act(async () => rejectFetch(new Error('down')))
+    expect(toggle()).toHaveAttribute('aria-pressed', 'true')
+    move(overlay, 300, 200)
+    expect(lastOverlay().crosshair).toEqual({ px: 300, py: 200 })
+  })
+
+  it('leaves no empty paragraph behind once the data has loaded', async () => {
+    const { container } = await loaded()
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    expect(container.querySelectorAll('p:empty')).toHaveLength(0)
+  })
+
   it('still lets the user set thresholds with a click and add a drug', async () => {
     const { overlay } = await failed()
     click(overlay, 313.3, 271.7)
     expect(lastScene().thresholdX).not.toBe(2)
-    // A click locks, as anywhere: the crosshair then sits at the new thresholds.
-    expect(toggle()).toHaveAttribute('aria-pressed', 'false')
-    const at = T.toPixel(lastScene().thresholdX, lastScene().thresholdY)
-    expect(lastOverlay().crosshair).toEqual({ px: at.px, py: at.py })
+    // No data, so no lock: the click moved the thresholds, nothing re-locked.
+    expect(toggle()).toHaveAttribute('aria-pressed', 'true')
+    move(overlay, 420, 180)
+    expect(lastOverlay().crosshair).toEqual({ px: 420, py: 180 })
     const user = userEvent.setup()
     await user.type(
       screen.getByRole('textbox', { name: 'Daily dose (mg)' }),

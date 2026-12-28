@@ -38,7 +38,7 @@ const MSG_DATA_FAILED =
   'The drug data could not be loaded. The plot shows the threshold lines only; reload the page to try again.'
 
 /** Where the crosshair is drawn, derived and never stored (RO-28, RO-29):
- * locked, it sits at the thresholds, once data has arrived (RO-31) or failed; unlocked,
+ * locked, it sits at the thresholds, once data has arrived (RO-31); unlocked,
  * at the last pointer position clamped to the grid, or nowhere once the
  * pointer has left. */
 function crosshairAt(
@@ -93,7 +93,6 @@ export default function Ro2Page() {
       () => {
         if (cancelled) return
         setFailed(true)
-        dispatch({ type: 'unlock' })
       },
     )
     return () => {
@@ -170,8 +169,12 @@ export default function Ro2Page() {
     [state.permanentRings, state.userDrugs, data],
   )
 
-  const { thresholdX, thresholdY, locked } = state
+  const { thresholdX, thresholdY } = state
   const loaded = data !== null
+  // RO-03: while the dataset is unavailable the crosshair is unlocked, whatever
+  // the reducer says, so a RESET or a click cannot lock it, and a lock made
+  // before the failure arrived cannot outlive it. Page state, like hover.
+  const locked = state.locked && !failed
 
   // The base layer: thresholds, points and user drugs. Pointer moves never
   // change these inputs, so they never repaint it.
@@ -189,29 +192,12 @@ export default function Ro2Page() {
     if (!renderer || !size) return
     renderer.setOverlay({
       crosshair: t
-        ? crosshairAt(
-            t,
-            loaded || failed,
-            locked,
-            thresholdX,
-            thresholdY,
-            pointer,
-          )
+        ? crosshairAt(t, loaded, locked, thresholdX, thresholdY, pointer)
         : null,
       // The hover ring is added to the permanent ones, never in place of them.
       rings: hover ? [...rings, hover.ring] : rings,
     })
-  }, [
-    size,
-    loaded,
-    failed,
-    locked,
-    thresholdX,
-    thresholdY,
-    pointer,
-    rings,
-    hover,
-  ])
+  }, [size, loaded, locked, thresholdX, thresholdY, pointer, rings, hover])
 
   function onMouseMove(event: MouseEvent<HTMLCanvasElement>) {
     const rect = event.currentTarget.getBoundingClientRect()
@@ -241,6 +227,9 @@ export default function Ro2Page() {
       event.clientX - rect.left,
       event.clientY - rect.top,
     )
+    // The reducer ignores a click while it is locked; with the data unavailable
+    // the page is unlocked whatever the reducer holds, so tell it first.
+    if (state.locked && !locked) dispatch({ type: 'unlock' })
     for (const action of actions) dispatch(action)
   }
 
@@ -260,9 +249,9 @@ export default function Ro2Page() {
       </ToggleButton>
       {/* Always rendered, its text changed: a live region inserted already
           holding text is not reliably announced. */}
-      <p role="status">
-        {loaded ? '' : failed ? MSG_DATA_FAILED : 'Loading the drug data'}
-      </p>
+      <div role="status">
+        {!loaded && <p>{failed ? MSG_DATA_FAILED : 'Loading the drug data'}</p>}
+      </div>
       <PlotCanvases
         containerRef={containerRef}
         baseRef={baseRef}
