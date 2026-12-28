@@ -12,6 +12,8 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ValidationError
 
+from app.data import DatasetInvalid
+
 RO2_FILE = "ro2.json"
 
 router = APIRouter()
@@ -32,16 +34,17 @@ class Ro2Dataset(BaseModel):
 
 
 def load_ro2(data_dir: Path) -> Ro2Dataset:
-    """Reads and checks the dataset. Raises ValueError (plain words) if it is not usable."""
+    """Reads and checks the dataset. Raises DatasetInvalid (plain words) if it is not usable."""
     try:
         return Ro2Dataset.model_validate(
             json.loads((data_dir / RO2_FILE).read_text(encoding="utf-8"))
         )
     except (json.JSONDecodeError, ValidationError, UnicodeDecodeError) as error:
-        raise ValueError("The data file is not valid.") from error
+        raise DatasetInvalid("The data file is not valid.") from error
 
 
-@router.get("/drugs")
+# response_model=None: the stored dataset is already validated; serve it as is.
+@router.get("/drugs", response_model=None)
 def drugs(request: Request) -> Ro2Dataset:
     dataset = request.app.state.data.payloads.get("ro2")
     if not isinstance(dataset, Ro2Dataset):

@@ -4,6 +4,8 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from app.tool_ro2 import load_ro2
+
 RO2 = {"id": "ro2", "source": "LTKB", "date": "unknown", "files": ["ro2.json"]}
 
 DRUGS = [
@@ -36,7 +38,7 @@ def ro2_client(
     """content None leaves the declared file missing."""
     data_dir = make_data_dir([RO2], write_files=False)
     if content is not None:
-        (data_dir / "ro2.json").write_text(content)
+        (data_dir / "ro2.json").write_text(content, encoding="utf-8")
     return client_for(data_dir)
 
 
@@ -72,3 +74,8 @@ def test_malformed_file_fails_health_without_a_stack_trace(
         assert client.get("/api/meta").status_code == 200
         # A failed dataset serves no records rather than a half-parsed list.
         assert client.get("/api/ro2/drugs").status_code == 503
+
+
+def test_the_shipped_dataset_fits_the_model() -> None:
+    data_dir = Path(__file__).resolve().parents[2] / "data"
+    assert len(load_ro2(data_dir).Drugs) == 504

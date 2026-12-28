@@ -43,7 +43,11 @@ class DatasetStatus:
 
 
 # A validator reads a dataset's files, returns what it parsed, and raises
-# ValueError with a plain-words message if the files are not usable.
+# DatasetInvalid with a plain-words message if the files are not usable.
+class DatasetInvalid(Exception):
+    """Raised by a validator; its message is plain words, safe to show."""
+
+
 DatasetValidator = Callable[[Path], Any]
 
 
@@ -93,7 +97,9 @@ def load_data_state(
             payloads[declaration.id] = validator(data_dir)
         except Exception as error:  # a validator must never take the app down
             log.error("Dataset %r failed validation: %r", declaration.id, error)
-            problem = str(error) if isinstance(error, ValueError) else "A data file is not valid."
+            problem = (
+                str(error) if isinstance(error, DatasetInvalid) else "A data file is not valid."
+            )
             statuses.append(DatasetStatus(declaration, False, problem))
         else:
             statuses.append(DatasetStatus(declaration, True))
