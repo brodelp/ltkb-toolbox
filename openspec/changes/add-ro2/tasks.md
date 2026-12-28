@@ -7,8 +7,8 @@ and the backend checks with
 
 ## 1. Dataset and server side
 
-- [ ] 1.1 Ask the user for the export date of the RO2 dataset, for `data/manifest.json`. TB-08 shows it to every visitor, so do not guess it. Verify by recording the answer here before task 1.2.
-- [ ] 1.2 Move `ro2/data.json` to `data/ro2.json` and declare it in `data/manifest.json` with id `ro2`, source `LTKB` and the date from 1.1. Verify `/api/health` answers 200 and `/api/meta` lists the dataset as loaded.
+- [ ] 1.1 Move `ro2/data.json` to `data/ro2.json` and declare it in `data/manifest.json` with id `ro2`, source `LTKB` and date `unknown`. The export date is not recorded anywhere: the file carries no internal date and entered git only as planning context. Do not substitute a real-looking date — TB-08 prints it to every visitor as provenance, where a wrong date looks authoritative. `unknown` needs no code change, since the frame renders the date as plain text and the backend validates it only as a string. Verify `/api/health` answers 200, `/api/meta` lists the dataset as loaded, and `/ro2` reads "Dataset date: unknown".
+- [ ] 1.2 Note in `README.md`, under replacing the dataset, that the RO2 dataset date is `unknown` pending the real export date from whoever maintains the source export, and that it is supplied by editing `data/manifest.json` when the data is replaced. Verify the note names the file and the field.
 - [ ] 1.3 Add `backend/app/tool_ro2.py`: read and validate the dataset once at startup from `settings.data_dir`, register the router in `TOOL_ROUTERS`, and serve the drugs at `GET /api/ro2/drugs`. Add `ro2` to `backend/app/api_tools.json`. Keep it a flat module beside `tools.py`; do not create an `app/tools/` package while `app/tools.py` exists. Verify `backend/tests/test_tools.py` still passes, including the router/registry consistency test.
 - [ ] 1.4 Add backend tests: the endpoint returns every drug from a fixture file, a missing file makes `/api/health` answer 503 and name `ro2` while the app keeps serving, and a malformed file is reported the same way without a stack trace reaching the response. Verify `uv run pytest` passes.
 

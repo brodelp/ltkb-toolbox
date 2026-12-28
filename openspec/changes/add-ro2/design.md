@@ -53,7 +53,9 @@ The router reads and parses the file once at startup, not per request, so a malf
 
 *Alternatives:* importing the JSON into the frontend bundle (fails TB-14, and adds ~80 KB to the bundle for a tool most visitors will not open); serving the file through the static mount (the static handler only serves files inside the frontend build directory, and widening it would expose the whole data directory); SQLite as Chem Search will use (D4 of the shell design reserves that for a tool that needs querying, and 504 records need none).
 
-*Dataset date:* `data/manifest.json` needs a real date for the source export. The source file carries none, so the task list asks the user for it rather than inventing one.
+*Dataset date:* the export date is not recorded anywhere. `ro2/data.json` carries no internal date, and it entered git on 2026-12-11 as planning context, which dates the commit and not the export. The manifest therefore declares the date as `unknown`, following the shell's own precedent of clearly marked placeholders for branding it has not been given (`site.ts`). TB-08 prints this as provenance to every visitor, and in a liver-toxicity tool a plausible wrong date would read as authoritative and go uncorrected, where `unknown` prompts the question. No code changes for it: the frame renders the date as plain text in a `<dd>`, not a `<time>` element, and the backend validates it only as a string. The e2e fixture manifest keeps a real date, so tests that assert a formatted date still do.
+
+*Alternative:* an environment variable for the date, with a default. Rejected: `data/manifest.json` is already the configuration for this, it is replaced along with the data it describes, and a second source would let the date drift from the file it documents — the drift the shell's design rejected when it chose a manifest over values hard-coded in the frontend.
 
 ### D4. One pure module for the data, exact comparisons at the boundary
 
@@ -94,7 +96,7 @@ One reducer in `Page.tsx` over `{ thresholdX, thresholdY, locked, userDrugs[], p
 - **Canvas hides the data from assistive technology** → the table is a first-class part of the page, in the reading order before the help text (RO-63), not an afterthought behind a disclosure. The accessibility checklist is worked through with a screen reader before the change is archived.
 - **Two canvases can drift out of alignment** → both are sized from one container measurement and share one coordinate transform exported from `plot.ts`, which is unit-tested on its own.
 - **Pointer feedback on every mouse move can still be costly** → the overlay repaint is scheduled with `requestAnimationFrame` and coalesced, so several moves in one frame cost one repaint.
-- **The dataset date is unknown** → it is a question for the user in the task list, not a guess. A wrong date is displayed to every visitor under TB-08.
+- **The dataset date is unknown, and the tool displays that** → declared `unknown` rather than guessed (D3), and recorded in the README so it is supplied when the source export's owner is known. The visible gap is the mitigation: a wrong date under TB-08 would not be noticed.
 - **Moving `ro2/data.json` breaks the tool folder's self-containment** → `ro2/SPEC.md` stays where it is, and the archive step tells the user that `openspec/specs/ro2/` supersedes it, as it did for DILI Score.
 - **`RO-66` now admits a server** → stated plainly in the spec and the proposal, so a later reader does not take the original "no backend" wording as still true.
 - **Third-party calls:** none. The logP help text links to the PubChem structure editor and the ALOGPS calculator, and each reference links to PubMed; all three are links a user follows, which TB-13 allows, and none is fetched by the page. No new third-party call is introduced, so no approval is needed.
@@ -102,4 +104,5 @@ One reducer in `Page.tsx` over `{ thresholdX, thresholdY, locked, userDrugs[], p
 ## Open Questions
 
 - The 2013, 2013 and 2017 references are cited with PubMed links over plain `http` in the source spec. They are rewritten as `https` here, which needs no decision unless a link turns out not to resolve.
+- The RO2 dataset's export date, and who maintains the source export. Deferrable: it is one field in `data/manifest.json` and changes no requirement, approach or task. `chem-search/SPEC.md` asks the same question about its own export, so one answer may settle both.
 - Whether the table should also be sortable. It is not required by any requirement in this change, and Chem Search will need sorting anyway (CS-37), so the component may gain it there and RO2 inherit it.
