@@ -909,16 +909,23 @@ async function fingerprint(page: Page) {
   }
 }
 
-/** What sticks out past the right edge of the window, other than the table. At 320 px
- * the table (six columns) is wider than the window and makes the page scroll sideways;
- * WCAG 1.4.10 allows that for a data table, so it is recorded in the task report and not
- * asserted here. Everything else (the plot, the form, the text) must fit. */
-const pokingOutBesidesTable = (page: Page) =>
+/** What makes the page scroll sideways, or sticks out past the window's right edge. The
+ * table (six columns) is wider than a 320 px window, so it scrolls inside its own box
+ * (WCAG 1.4.10); the page must not. What lies inside that box is left out, being clipped
+ * by it. Empty means the page fits. */
+const pokingOut = (page: Page) =>
   page.evaluate(() => {
     const vw = document.documentElement.clientWidth
-    return Array.from(document.body.querySelectorAll('*'))
-      .filter((e) => e.getBoundingClientRect().right > vw + 1 && !e.closest('table'))
+    const out = Array.from(document.body.querySelectorAll('*'))
+      .filter(
+        (e) =>
+          e.getBoundingClientRect().right > vw + 1 &&
+          !e.closest('.usa-table-container--scrollable'),
+      )
       .map((e) => `${e.tagName} ${Math.round(e.getBoundingClientRect().right)}`)
+    const sw = document.documentElement.scrollWidth
+    if (sw > vw) out.push(`page scrollWidth ${sw} > ${vw}`)
+    return out
   })
 
 /** Save a screenshot where ci/e2e.sh copies it, and attach it to the report. */
@@ -990,7 +997,7 @@ test('RO-68 a 320 px window: the plot fits, is drawn, and can be used', async ({
   const g = await openLoaded(page)
   expect(g.width).toBeGreaterThan(MARGIN.left + MARGIN.right) // the small-container guard is not engaged
   expect(g.width).toBeLessThanOrEqual(320)
-  expect(await pokingOutBesidesTable(page)).toEqual([])
+  expect(await pokingOut(page)).toEqual([])
   await expectBackingStore(page)
   await expectDrawnAt(page, g)
   await shoot(page, testInfo, 'narrow-320.png')
@@ -1106,7 +1113,7 @@ for (const width of [1280, 320]) {
     expect(g.width).toBeGreaterThan(MARGIN.left + MARGIN.right)
     await expectBackingStore(page)
     await expectDrawnAt(page, g)
-    expect(await pokingOutBesidesTable(page)).toEqual([])
+    expect(await pokingOut(page)).toEqual([])
     await expectNoOverlapOrClipping(page)
     await shoot(page, testInfo, `text200-${width}.png`)
 

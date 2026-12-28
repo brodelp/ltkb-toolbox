@@ -92,6 +92,41 @@ describe('DataTable', () => {
   })
 })
 
+describe('DataTable scroll container', () => {
+  const renderIt = () =>
+    render(<DataTable caption="Plotted drugs" columns={columns} rows={rows} />)
+
+  it('wraps the table in a USWDS scroll container, so a wide table scrolls inside the page', () => {
+    renderIt()
+    const table = screen.getByRole('table', { name: 'Plotted drugs' })
+    const wrapper = table.parentElement
+    expect(wrapper).toHaveClass('usa-table-container--scrollable')
+    // The wrapper holds the table alone: the row count stays outside it.
+    expect(wrapper?.children).toHaveLength(1)
+    expect(wrapper).not.toContainElement(screen.getByRole('status'))
+  })
+
+  it('is reachable by keyboard, so a keyboard user can scroll it', async () => {
+    renderIt()
+    const region = screen.getByRole('region')
+    expect(region).toHaveAttribute('tabindex', '0')
+    await userEvent.setup().tab()
+    expect(region).toHaveFocus()
+  })
+
+  it('names the focusable region, differently from the table it holds', () => {
+    renderIt()
+    const region = screen.getByRole('region')
+    expect(region).toHaveAccessibleName(/\S/)
+    expect(region).toHaveAccessibleName(
+      expect.stringContaining('Plotted drugs'),
+    )
+    expect(region).not.toHaveAccessibleName('Plotted drugs')
+    // The table keeps its own caption name.
+    expect(screen.getByRole('table')).toHaveAccessibleName('Plotted drugs')
+  })
+})
+
 describe('DataTable action name', () => {
   it('puts the space between the label and the name in the button itself, not in the hidden span', () => {
     render(
