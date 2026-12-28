@@ -96,7 +96,8 @@ interface Rect {
   h: number
 }
 
-/** How many pixels of one canvas (0 base, 1 overlay) inside `rect` (CSS pixels)
+/** How many CSS pixels (device pixels divided by dpr squared, so a result does not
+ * depend on the screen) of one canvas (0 base, 1 overlay) inside `rect` (CSS pixels)
  * are within `tol` of `rgb` and at least `minAlpha` opaque. */
 async function countColor(
   page: Page,
@@ -129,7 +130,7 @@ async function countColor(
           n++
         }
       }
-      return n
+      return Math.round(n / (scale * scale))
     },
     { layer, rect, rgb, tol, minAlpha },
   )
