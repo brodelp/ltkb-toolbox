@@ -229,3 +229,102 @@ describe('"Move thresholds" control (RO-30)', () => {
     expect(toggle()).toHaveAttribute('aria-pressed', 'true')
   })
 })
+
+describe('clicking the plot (RO-32 to RO-35, RO-47)', () => {
+  const click = (el: Element, px: number, py: number) =>
+    fireEvent.click(el, { clientX: px, clientY: py })
+  const open = async () => {
+    const utils = await loaded()
+    await userEvent.click(toggle())
+    return utils
+  }
+  const ringsNow = () => lastOverlay().rings
+  const pointOf = (id: number) => {
+    const d = DRUGS.find((r) => r.LTKBID === id)!
+    return T.toPixel(Math.log10(d.DOSE), d.ALOGP)
+  }
+
+  it('sets both thresholds to the clicked position, unsnapped, and locks there (RO-32)', async () => {
+    const { overlay } = await open()
+    const px = 313.3
+    const py = 271.7 // empty grid, on no tick and near no point
+    click(overlay, px, py)
+    const at = T.toData(px, py)
+    expect(lastScene().thresholdX).toBe(at.x)
+    expect(lastScene().thresholdY).toBe(at.y)
+    expect(lastScene().thresholdX).not.toBe(Math.round(at.x))
+    expect(toggle()).toHaveAttribute('aria-pressed', 'false')
+    expect(toggle()).toHaveTextContent('Move thresholds (locked)')
+    const cross = lastOverlay().crosshair!
+    expect(cross.px).toBeCloseTo(px, 9)
+    expect(cross.py).toBeCloseTo(py, 9)
+  })
+
+  it('ignores clicks outside the grid and stays unlocked (RO-33)', async () => {
+    const { overlay } = await open()
+    const scene = lastScene()
+    for (const [px, py] of [
+      [10, 10], // the margin
+      [400, 480], // the x axis labels
+      [20, 250], // the y axis labels
+      [T.grid.right + 5, 250],
+    ]) {
+      click(overlay, px, py)
+    }
+    expect(lastScene()).toBe(scene)
+    expect(toggle()).toHaveAttribute('aria-pressed', 'true')
+    expect(ringsNow()).toEqual([])
+  })
+
+  it('never moves the thresholds while locked, on empty grid or on a point (RO-34)', async () => {
+    const { overlay } = await loaded()
+    const scene = lastScene()
+    click(overlay, 313.3, 271.7)
+    expect(lastScene()).toBe(scene)
+    const p = pointOf(1)
+    click(overlay, p.px, p.py)
+    expect(lastScene()).toBe(scene)
+    expect(toggle()).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('keeps the ring of a point clicked while locked (RO-47)', async () => {
+    const { overlay } = await loaded()
+    const p = pointOf(1)
+    click(overlay, p.px, p.py)
+    expect(ringsNow()).toEqual([{ x: Math.log10(500), y: 4, kind: 'most' }])
+  })
+
+  it('treats a click on a point as selection only: thresholds stay and it stays unlocked (RO-35)', async () => {
+    const { overlay } = await open()
+    const p = pointOf(2)
+    click(overlay, p.px + 4, p.py - 4)
+    expect(lastScene()).toMatchObject({ thresholdX: 2, thresholdY: 3 })
+    expect(toggle()).toHaveAttribute('aria-pressed', 'true')
+    expect(ringsNow()).toEqual([{ x: 1, y: 1, kind: 'most' }])
+  })
+
+  it('accumulates rings and keeps them when the pointer moves away (RO-47)', async () => {
+    const { overlay } = await open()
+    const a = pointOf(1)
+    const b = pointOf(2)
+    click(overlay, a.px, a.py)
+    click(overlay, b.px, b.py)
+    click(overlay, a.px, a.py) // again: no duplicate
+    move(overlay, 700, 400)
+    fireEvent.mouseLeave(overlay)
+    expect(ringsNow()).toEqual([
+      { x: Math.log10(500), y: 4, kind: 'most' },
+      { x: 1, y: 1, kind: 'most' },
+    ])
+  })
+
+  it('does not repaint the base layer for a ring', async () => {
+    const { overlay } = await loaded()
+    const scene = lastScene()
+    const count = fake.scenes.length
+    const p = pointOf(1)
+    click(overlay, p.px, p.py)
+    expect(fake.scenes.length).toBe(count)
+    expect(lastScene()).toBe(scene)
+  })
+})

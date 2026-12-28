@@ -111,6 +111,12 @@ function inRange(v: number, [lo, hi]: readonly [number, number]): boolean {
   return Number.isFinite(v) && v >= lo && v <= hi
 }
 
+/** True when a point is drawable: both coordinates finite and inside the
+ * inclusive axis ranges (RO-07, RO-60). */
+export function inPlottedRange(x: number, y: number): boolean {
+  return inRange(x, X_RANGE) && inRange(y, Y_RANGE)
+}
+
 /**
  * Turns the parsed dataset into classes, plotted points and counts.
  *
@@ -169,22 +175,42 @@ export function buildRo2Data(drugs: readonly RawDrug[]): Ro2Data {
 }
 
 /**
- * Which side of each threshold a point is on: `right` is dose at or above the
- * dose threshold, `upper` is logP at or above the logP threshold.
+ * Which side of each threshold a point is on, with both thresholds already in
+ * plotted space (`thresholdX = log10(dose)`): `right` is x at or above the
+ * x threshold, `upper` is y at or above the y threshold.
  *
- * This is the one comparison the region rests on. It compares in plotted
- * space, so the plot and the table agree (design D4); `log10(100)` is exactly
- * 2, so a dose of 100 is on the right.
+ * This is the one comparison the region rests on, so the plot and the table
+ * agree (design D4). Callers that hold the threshold as plotted-space state
+ * use it directly, so no dose is converted back and forth.
  */
+export function sidesPlotted(
+  p: { x: number; y: number },
+  thresholdX: number,
+  thresholdY: number,
+): { right: boolean; upper: boolean } {
+  return { right: p.x >= thresholdX, upper: p.y >= thresholdY }
+}
+
+/** The same, for a threshold given as a dose in mg: it is converted once, and
+ * then compared by `sidesPlotted`. `log10(100)` is exactly 2, so a dose of
+ * 100 is on the right. */
 export function sides(
   p: { x: number; y: number },
   thresholdDose: number,
   thresholdLogP: number,
 ): { right: boolean; upper: boolean } {
-  return {
-    right: p.x >= Math.log10(thresholdDose),
-    upper: p.y >= thresholdLogP,
-  }
+  return sidesPlotted(p, Math.log10(thresholdDose), thresholdLogP)
+}
+
+/** True when a point is inside the high-risk region, thresholds in plotted
+ * space: right and upper. */
+export function inRegionPlotted(
+  p: { x: number; y: number },
+  thresholdX: number,
+  thresholdY: number,
+): boolean {
+  const { right, upper } = sidesPlotted(p, thresholdX, thresholdY)
+  return right && upper
 }
 
 /** True when a point is inside the high-risk region: right and upper. */

@@ -7,8 +7,9 @@ import {
   type MouseEvent,
 } from 'react'
 import { Page, PlotCanvases, ToggleButton } from '../../layout/components'
+import { clickActions, userDrugIndexes } from './click'
 import { buildRo2Data, fetchRo2Drugs, type Ro2Data } from './data'
-import type { CrosshairPosition, PlotSize, Transform } from './plot'
+import type { CrosshairPosition, PlotSize, Ring, Transform } from './plot'
 import { createRenderer, type Renderer } from './renderer'
 import { initialState, reducer } from './reducer'
 
@@ -109,6 +110,21 @@ export default function Ro2Page() {
     [state.userDrugs],
   )
 
+  // The permanent rings, as the overlay draws them: a dataset ring by id, a
+  // user ring by its place in the state (RO-47).
+  const rings = useMemo<Ring[]>(
+    () =>
+      state.permanentRings.flatMap((ref): Ring[] => {
+        if (ref.kind === 'user') {
+          const d = state.userDrugs[ref.index]
+          return d ? [{ x: d.x, y: d.y, kind: 'user' }] : []
+        }
+        const p = data?.plotted.find((q) => q.id === ref.id)
+        return p ? [{ x: p.x, y: p.y, kind: p.cls }] : []
+      }),
+    [state.permanentRings, state.userDrugs, data],
+  )
+
   const { thresholdX, thresholdY, locked } = state
   const loaded = data !== null
 
@@ -130,9 +146,9 @@ export default function Ro2Page() {
       crosshair: t
         ? crosshairAt(t, loaded, locked, thresholdX, thresholdY, pointer)
         : null,
-      rings: [],
+      rings,
     })
-  }, [size, loaded, locked, thresholdX, thresholdY, pointer])
+  }, [size, loaded, locked, thresholdX, thresholdY, pointer, rings])
 
   function onMouseMove(event: MouseEvent<HTMLCanvasElement>) {
     if (locked) return // the pointer is ignored while locked (RO-28)
@@ -141,6 +157,22 @@ export default function Ro2Page() {
       px: event.clientX - rect.left,
       py: event.clientY - rect.top,
     })
+  }
+
+  // One click, one resolution (see click.ts): the same transform the renderer
+  // draws with turns the pointer into data space and tests the grid.
+  function onClick(event: MouseEvent<HTMLCanvasElement>) {
+    const t = rendererRef.current?.getTransform()
+    if (!t) return
+    const rect = event.currentTarget.getBoundingClientRect()
+    const actions = clickActions(
+      t,
+      { points, userDrugs },
+      userDrugIndexes(state.userDrugs),
+      event.clientX - rect.left,
+      event.clientY - rect.top,
+    )
+    for (const action of actions) dispatch(action)
   }
 
   return (
@@ -161,6 +193,7 @@ export default function Ro2Page() {
         dpr={size?.dpr ?? 1}
         onMouseMove={onMouseMove}
         onMouseLeave={() => setPointer(null)}
+        onClick={onClick}
       />
     </Page>
   )

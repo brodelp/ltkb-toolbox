@@ -40,6 +40,7 @@ export function PlotCanvases({
   dpr,
   onMouseMove,
   onMouseLeave,
+  onClick,
 }: {
   containerRef: Ref<HTMLDivElement>
   baseRef: Ref<HTMLCanvasElement>
@@ -50,6 +51,8 @@ export function PlotCanvases({
   dpr: number
   onMouseMove: MouseEventHandler<HTMLCanvasElement>
   onMouseLeave: MouseEventHandler<HTMLCanvasElement>
+  /** A click on the plot; the overlay is the canvas on top, so it receives it. */
+  onClick?: MouseEventHandler<HTMLCanvasElement>
 }) {
   const pixelWidth = Math.round(width * dpr)
   const pixelHeight = Math.round(height * dpr)
@@ -72,6 +75,7 @@ export function PlotCanvases({
         className="display-block position-absolute top-0 left-0"
         onMouseMove={onMouseMove}
         onMouseLeave={onMouseLeave}
+        onClick={onClick}
       />
     </div>
   )
@@ -87,6 +91,7 @@ function CssSizedCanvas({
   className,
   onMouseMove,
   onMouseLeave,
+  onClick,
 }: {
   canvasRef: Ref<HTMLCanvasElement>
   width: number
@@ -96,6 +101,7 @@ function CssSizedCanvas({
   className: string
   onMouseMove?: MouseEventHandler<HTMLCanvasElement>
   onMouseLeave?: MouseEventHandler<HTMLCanvasElement>
+  onClick?: MouseEventHandler<HTMLCanvasElement>
 }) {
   return (
     <canvas
@@ -113,6 +119,7 @@ function CssSizedCanvas({
       aria-hidden="true"
       onMouseMove={onMouseMove}
       onMouseLeave={onMouseLeave}
+      onClick={onClick}
     />
   )
 }

@@ -10,8 +10,11 @@ import {
   Y_RANGE,
   buildRo2Data,
   classifyDili,
+  inPlottedRange,
   inRegion,
+  inRegionPlotted,
   sides,
+  sidesPlotted,
   type RawDrug,
 } from './data'
 
@@ -319,5 +322,42 @@ describe('the reference dataset', () => {
 
   it('counts every drug in its class, plotted or not', () => {
     expect(data.counts.byClass.most + data.counts.byClass.no).toBe(504)
+  })
+})
+
+describe('plotted-space comparison (R21)', () => {
+  it('compares against thresholdX directly, inclusive on both axes', () => {
+    const p = { x: 2, y: 3 }
+    expect(sidesPlotted(p, 2, 3)).toEqual({ right: true, upper: true })
+    expect(sidesPlotted(p, 2.0000001, 3)).toEqual({ right: false, upper: true })
+    expect(sidesPlotted(p, 2, 3.0000001)).toEqual({ right: true, upper: false })
+    expect(inRegionPlotted(p, 2, 3)).toBe(true)
+    expect(inRegionPlotted(p, 2.0000001, 3)).toBe(false)
+  })
+
+  it('is the same comparison the dose-taking entry points use', () => {
+    for (const dose of [0.001, 1, 7, 100, 250, 99999]) {
+      const p = { x: Math.log10(dose), y: 1 }
+      expect(sidesPlotted(p, Math.log10(dose), 1)).toEqual(sides(p, dose, 1))
+      expect(inRegionPlotted(p, Math.log10(dose), 1)).toBe(inRegion(p, dose, 1))
+    }
+  })
+})
+
+describe('inPlottedRange', () => {
+  it('accepts both ends of both ranges (inclusive)', () => {
+    expect(inPlottedRange(X_RANGE[0], Y_RANGE[0])).toBe(true)
+    expect(inPlottedRange(X_RANGE[1], Y_RANGE[1])).toBe(true)
+  })
+  it('rejects just past either end, on either axis', () => {
+    expect(inPlottedRange(X_RANGE[0] - 1e-9, 0)).toBe(false)
+    expect(inPlottedRange(X_RANGE[1] + 1e-9, 0)).toBe(false)
+    expect(inPlottedRange(0, Y_RANGE[0] - 1e-9)).toBe(false)
+    expect(inPlottedRange(0, Y_RANGE[1] + 1e-9)).toBe(false)
+  })
+  it('rejects a value that is not finite', () => {
+    expect(inPlottedRange(NaN, 0)).toBe(false)
+    expect(inPlottedRange(-Infinity, 0)).toBe(false)
+    expect(inPlottedRange(0, Infinity)).toBe(false)
   })
 })

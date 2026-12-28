@@ -168,6 +168,7 @@ describe('GO', () => {
       expect(after.inputs).toEqual(typed.inputs)
       expect(after.inputs).toMatchObject({ dose, logP, name: 'second' })
       expect(after.thresholdX).toBe(before.thresholdX)
+      expect(after.thresholdY).toBe(before.thresholdY)
       expect(after.locked).toBe(before.locked)
       expect(after.messages.dose).toBe(doseMsg)
       expect(after.messages.logP).toBe(logPMsg)
@@ -260,6 +261,18 @@ describe('threshold set by typing (RO-36)', () => {
     })
     expect(s.thresholdX).toBe(1)
     expect(s.thresholdY).toBe(0)
+    expect(s.locked).toBe(true)
+  })
+
+  it('counts a drug added at exactly a typed awkward dose as inside (R21)', () => {
+    const typed = run(initialState, {
+      type: 'typeThresholds',
+      dose: '250',
+      logP: '1.4',
+    })
+    expect(add(typed, '250', '1.4').userDrugs[0].inRegion).toBe(true)
+    expect(add(typed, '249.99', '1.4').userDrugs[0].inRegion).toBe(false)
+    expect(add(typed, '250', '1.39').userDrugs[0].inRegion).toBe(false)
   })
 
   it.each([
@@ -271,7 +284,11 @@ describe('threshold set by typing (RO-36)', () => {
   ])(
     'rejects dose %j logP %j: thresholds, lock and typed text untouched',
     (dose, logP, doseMsg, logPMsg) => {
-      const base = run(initialState, { type: 'unlock' })
+      const base = run(
+        add(initialState, '500', '4.5', 'first'),
+        { type: 'ring', ref: { kind: 'user', index: 0 } },
+        { type: 'unlock' },
+      )
       const s = run(base, { type: 'typeThresholds', dose, logP })
       expect(s.thresholdX).toBe(base.thresholdX)
       expect(s.thresholdY).toBe(base.thresholdY)
@@ -281,6 +298,13 @@ describe('threshold set by typing (RO-36)', () => {
       expect(s.messages.thresholdDose).toBe(doseMsg)
       expect(s.messages.thresholdLogP).toBe(logPMsg)
       expect(s.userDrugs).toBe(base.userDrugs)
+      expect(s.thresholdY).toBe(base.thresholdY)
+      expect(s.permanentRings).toBe(base.permanentRings)
+      expect(s.inputs).toMatchObject({
+        dose: base.inputs.dose,
+        logP: base.inputs.logP,
+        name: base.inputs.name,
+      })
     },
   )
 

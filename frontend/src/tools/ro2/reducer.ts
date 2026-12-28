@@ -12,9 +12,8 @@
 import {
   DEFAULT_THRESHOLD_DOSE,
   DEFAULT_THRESHOLD_LOGP,
-  X_RANGE,
-  Y_RANGE,
-  inRegion,
+  inPlottedRange,
+  inRegionPlotted,
 } from './data'
 
 /** The name given to a user drug when the name is left empty (RO-54). */
@@ -45,7 +44,10 @@ export interface UserDrug {
 }
 
 /** Which drug a permanent ring belongs to. A user drug is identified by its
- * index in `userDrugs` (it has no other identity). */
+ * index in `userDrugs` (it has no other identity). That is only safe while
+ * nothing removes or reorders a single user drug: today the only list
+ * mutations are an append (GO) and a full `reset`, which also clears the
+ * rings. A single removal or reorder would need a stable id first. */
 export type RingRef =
   { kind: 'dataset'; id: number } | { kind: 'user'; index: number }
 
@@ -178,11 +180,7 @@ export function reducer(state: State, action: Action): State {
         }
       }
       const x = Math.log10(dose)
-      const plotted =
-        x >= X_RANGE[0] &&
-        x <= X_RANGE[1] &&
-        logP >= Y_RANGE[0] &&
-        logP <= Y_RANGE[1]
+      const plotted = inPlottedRange(x, logP)
       const drug: UserDrug = {
         name: state.inputs.name.trim() || DEFAULT_DRUG_NAME,
         dose,
@@ -190,9 +188,9 @@ export function reducer(state: State, action: Action): State {
         x,
         y: logP,
         // Fixed here, against the thresholds in force now (RO-55, RO-56).
-        inRegion: inRegion(
+        inRegion: inRegionPlotted(
           { x, y: logP },
-          10 ** state.thresholdX,
+          state.thresholdX,
           state.thresholdY,
         ),
         plotted,
