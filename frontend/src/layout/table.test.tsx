@@ -66,7 +66,7 @@ describe('DataTable', () => {
     expect(screen.getByRole('columnheader', { name: 'Actions' })).toBeVisible()
     const buttons = screen.getAllByRole('button')
     expect(buttons).toHaveLength(2)
-    expect(buttons[1]).toHaveAccessibleName(/^Highlight\s?Beta$/)
+    expect(buttons[1]).toHaveAccessibleName(/^Highlight Beta$/)
     await userEvent.setup().click(buttons[1])
     expect(onAction).toHaveBeenCalledWith('b')
   })
@@ -85,9 +85,29 @@ describe('DataTable', () => {
     )
     const buttons = screen.getAllByRole('button')
     expect(buttons).toHaveLength(1)
-    expect(buttons[0]).toHaveAccessibleName(/^Highlight\s?Alpha$/)
+    expect(buttons[0]).toHaveAccessibleName(/^Highlight Alpha$/)
     expect(
       screen.getByRole('cell', { name: 'Cannot be highlighted: not drawn' }),
     ).toBeInTheDocument()
+  })
+})
+
+describe('DataTable action name', () => {
+  it('puts the space between the label and the name in the button itself, not in the hidden span', () => {
+    render(
+      <DataTable
+        caption="Plotted drugs"
+        columns={columns}
+        rows={rows}
+        action={{ header: 'Actions', label: 'Highlight', onAction: vi.fn() }}
+      />,
+    )
+    const button = screen.getAllByRole('button')[0]
+    const own = Array.from(button.childNodes)
+      .filter((n) => n.nodeType === Node.TEXT_NODE)
+      .map((n) => n.textContent)
+      .join('')
+    expect(own).toBe('Highlight ')
+    expect(button.querySelector('.usa-sr-only')?.textContent).toBe('Alpha')
   })
 })

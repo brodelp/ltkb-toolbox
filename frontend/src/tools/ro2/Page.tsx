@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useReducer,
@@ -226,25 +227,13 @@ export default function Ro2Page() {
     [state.permanentRings, state.userDrugs, data],
   )
 
-  // The table: every dataset drug, then every user drug, as the plot has them.
+  // The table: every user drug first, so one just added sits under the form it
+  // was typed into, then every dataset drug, as the plot has them.
   // A dataset drug's region is derived from the thresholds now in force, by the
   // same comparison the plot uses (RO-70). A user drug's is read from the drug:
   // it was fixed when the drug was added and is never recomputed (RO-55).
   const rows = useMemo<TableRow[]>(
     () => [
-      ...points.map((p) => ({
-        id: rowIdOf({ kind: 'dataset', id: p.id }),
-        name: p.name,
-        cells: {
-          name: p.name,
-          dose: plainNumber(p.dose),
-          logP: plainNumber(p.logP),
-          cls: CLASS_LABEL[p.cls],
-          region: regionText(
-            inRegionPlotted(p, state.thresholdX, state.thresholdY),
-          ),
-        },
-      })),
       ...state.userDrugs.map((d, i) => ({
         id: rowIdOf({ kind: 'user', index: i }),
         name: d.name,
@@ -263,6 +252,19 @@ export default function Ro2Page() {
             (d.plotted ? '' : '; not plotted, outside the plotted range'),
         },
       })),
+      ...points.map((p) => ({
+        id: rowIdOf({ kind: 'dataset', id: p.id }),
+        name: p.name,
+        cells: {
+          name: p.name,
+          dose: plainNumber(p.dose),
+          logP: plainNumber(p.logP),
+          cls: CLASS_LABEL[p.cls],
+          region: regionText(
+            inRegionPlotted(p, state.thresholdX, state.thresholdY),
+          ),
+        },
+      })),
     ],
     [points, state.userDrugs, state.thresholdX, state.thresholdY],
   )
@@ -276,6 +278,32 @@ export default function Ro2Page() {
     ]
     return new Map(refs.map((ref) => [rowIdOf(ref), ref]))
   }, [points, state.userDrugs])
+
+  // The table element is built only when its rows change. A pointer move sets
+  // hover state and re-renders the page, and without this React would
+  // reconcile every row (329 and more) on each move (RO-10).
+  const onRowAction = useCallback(
+    (rowId: string) => {
+      const ref = rowRings.get(rowId)
+      if (ref) dispatch({ type: 'ring', ref })
+    },
+    [rowRings],
+  )
+  const table = useMemo(
+    () => (
+      <DataTable
+        caption="Plotted drugs"
+        columns={COLUMNS}
+        rows={rows}
+        action={{
+          header: 'Action',
+          label: 'Highlight',
+          onAction: onRowAction,
+        }}
+      />
+    ),
+    [rows, onRowAction],
+  )
 
   const { thresholdX, thresholdY } = state
   const loaded = data !== null
@@ -467,19 +495,7 @@ export default function Ro2Page() {
           </PlotTooltip>
         )}
       </PlotCanvases>
-      <DataTable
-        caption="Plotted drugs"
-        columns={COLUMNS}
-        rows={rows}
-        action={{
-          header: 'Action',
-          label: 'Highlight',
-          onAction: (rowId) => {
-            const ref = rowRings.get(rowId)
-            if (ref) dispatch({ type: 'ring', ref })
-          },
-        }}
-      />
+      {table}
       <section aria-label="logP help">
         <p>
           <strong>LogP calculation:</strong> STEP 1: Convert chemical structure

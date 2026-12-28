@@ -15,6 +15,8 @@ const fake = vi.hoisted(() => ({
   sizes: [] as PlotSize[],
   destroyed: 0,
   created: 0,
+  /** How many times the table component has rendered. */
+  tableRenders: 0,
   /** When set, what the fake renderer reports as its transform. */
   rendererTransform: null as ReturnType<typeof createTransform> | null,
 }))
@@ -39,6 +41,18 @@ vi.mock('./renderer', async () => {
   }
 })
 
+// Counts renders of the table, so a test can see a pointer move leave it alone.
+vi.mock('../../layout/components', async (importActual) => {
+  const actual = await importActual<typeof import('../../layout/components')>()
+  return {
+    ...actual,
+    DataTable: (props: Parameters<typeof actual.DataTable>[0]) => {
+      fake.tableRenders += 1
+      return actual.DataTable(props)
+    },
+  }
+})
+
 import Ro2Page from './Page'
 
 const T = createTransform({ width: 800, height: 500, dpr: 1 })
@@ -58,6 +72,7 @@ beforeEach(() => {
   fake.scenes.length = fake.overlays.length = fake.sizes.length = 0
   fake.destroyed = fake.created = 0
   fake.rendererTransform = null
+  fake.tableRenders = 0
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
     configurable: true,
     get: () => 800,
@@ -1545,7 +1560,7 @@ describe('the table of plotted drugs (RO-69)', () => {
     )
     await user.type(screen.getByRole('textbox', { name: 'logP' }), '2.5')
     await user.click(screen.getByRole('button', { name: 'GO' }))
-    const last = tableRows().at(-1)
+    const last = tableRows()[0]
     expect(last).toMatchObject({
       name: 'Mine',
       dose: '0.0000001',
@@ -1567,6 +1582,10 @@ describe('the table follows the plot (RO-70)', () => {
   const REGION_IN = 'In the high-risk region'
   const REGION_OUT = 'Outside the high-risk region'
   const regions = () => tableRows().map((r) => r.region)
+  const datasetRegions = () =>
+    tableRows()
+      .filter((r) => r.cls !== 'User drug')
+      .map((r) => r.region)
 
   async function setThresholds(
     user: ReturnType<typeof userEvent.setup>,
@@ -1626,15 +1645,28 @@ describe('the table follows the plot (RO-70)', () => {
     const user = userEvent.setup()
     await addDrug(user, 'In', '500', '4.5') // in at the defaults
     await addDrug(user, 'Out', '10', '1') // out at the defaults
-    await setThresholds(user, '5000', '9') // 'In' would now be out
-    await setThresholds(user, '1', '-5') // 'Out' would now be in
-    const users = userRows()
-    expect(users.map((r) => [r.name, r.region])).toEqual([
+    const userMarks = () => userRows().map((r) => [r.name, r.region])
+    const kept = [
       ['In', REGION_IN],
       ['Out', REGION_OUT],
-    ])
-    // while the dataset rows moved with the thresholds
-    expect(regions().slice(0, 2)).toEqual([REGION_IN, REGION_IN])
+    ]
+    expect(datasetRegions()).toEqual([REGION_IN, REGION_OUT])
+    // After each move on its own: a recomputed 'In' would flip here, and a
+    // recomputed 'Out' only after the second move.
+    await setThresholds(user, '5000', '9')
+    expect(datasetRegions()).toEqual([REGION_OUT, REGION_OUT])
+    expect(userMarks()).toEqual(kept)
+    await setThresholds(user, '1', '-5')
+    expect(datasetRegions()).toEqual([REGION_IN, REGION_IN])
+    expect(userMarks()).toEqual(kept)
+  })
+
+  it('puts user drugs first, newest last among them, above the 329 dataset rows', async () => {
+    await loaded()
+    const user = userEvent.setup()
+    await addDrug(user, 'A', '500', '4.5')
+    await addDrug(user, 'B', '10', '1')
+    expect(tableRows().map((r) => r.name)).toEqual(['A', 'B', 'drug1', 'drug2'])
   })
 
   it('adds a row marked as a user drug on GO, and keeps it after a failed GO', async () => {
@@ -1644,7 +1676,7 @@ describe('the table follows the plot (RO-70)', () => {
     await addDrug(user, 'X', '500', '4.5')
     expect(tableRows()).toHaveLength(3)
     expect(screen.getByText('3 rows')).toBeInTheDocument()
-    expect(tableRows().at(-1)).toMatchObject({
+    expect(tableRows()[0]).toMatchObject({
       name: 'X',
       dose: '500',
       logP: '4.5',
@@ -1670,7 +1702,7 @@ describe('the table follows the plot (RO-70)', () => {
 
 describe('the table row action (RO-71)', () => {
   const rowButton = (name: string) =>
-    screen.getByRole('button', { name: new RegExp(`^Highlight\\s?${name}$`) })
+    screen.getByRole('button', { name: new RegExp(`^Highlight ${name}$`) })
   /** Reach a control the way a keyboard user does: by tabbing to it. */
   async function tabTo(user: ReturnType<typeof userEvent.setup>, el: Element) {
     for (let i = 0; i < 400 && document.activeElement !== el; i++)
@@ -1761,9 +1793,7 @@ describe('the table row action (RO-71)', () => {
       { x: Math.log10(30), y: -2, kind: 'user' },
     ])
     // a drug that is not drawn has no ring to make permanent, so no action
-    expect(
-      screen.queryByRole('button', { name: /^Highlight\s?Far$/ }),
-    ).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Highlight Far$/ })).toBeNull()
     expect(lastOverlay().rings).toHaveLength(2)
   })
 
@@ -1970,9 +2000,7 @@ describe('no state beyond the page (RO-66)', () => {
     await user.clear(logPBox)
     await user.type(logPBox, '1')
     await user.click(screen.getByRole('button', { name: 'Set thresholds' }))
-    await user.click(
-      screen.getByRole('button', { name: /^Highlight\s?drug1$/ }),
-    )
+    await user.click(screen.getByRole('button', { name: /^Highlight drug1$/ }))
     await user.click(toggle())
   }
 
@@ -2030,5 +2058,45 @@ describe('no state beyond the page (RO-66)', () => {
     expect(document.cookie).toBe('')
     expect(window.location.href).toBe(before)
     expect(window.history.length).toBe(1)
+  })
+})
+
+describe('the table does not cost the plot (RO-10), at the reference size', () => {
+  async function loadedReference() {
+    const file = resolve(process.cwd(), '../data/ro2.json')
+    const reference = (
+      JSON.parse(readFileSync(file, 'utf8')) as { Drugs: RawDrug[] }
+    ).Drugs
+    return loaded(reference)
+  }
+
+  it('leaves the scene and the table alone for a hover, with 329 rows', async () => {
+    const { overlay } = await loadedReference()
+    expect(tableRows()).toHaveLength(329)
+    const scene = lastScene()
+    const scenes = fake.scenes.length
+    const renders = fake.tableRenders
+    const p = T.toPixel(2, 3)
+    move(overlay, p.px, p.py)
+    move(overlay, p.px + 5, p.py + 5)
+    fireEvent.mouseLeave(overlay)
+    expect(lastScene()).toBe(scene)
+    expect(fake.scenes).toHaveLength(scenes)
+    expect(fake.tableRenders).toBe(renders)
+  })
+
+  it('leaves the scene alone for a row action, and renders the table no more than once', async () => {
+    await loadedReference()
+    const scene = lastScene()
+    const scenes = fake.scenes.length
+    const renders = fake.tableRenders
+    await userEvent.click(
+      screen.getAllByRole('button', { name: /^Highlight / })[0],
+    )
+    expect(lastOverlay().rings).toHaveLength(1)
+    expect(lastScene()).toBe(scene)
+    expect(fake.scenes).toHaveLength(scenes)
+    // the ring changes no row, so the table is not rebuilt
+    expect(fake.tableRenders).toBe(renders)
   })
 })

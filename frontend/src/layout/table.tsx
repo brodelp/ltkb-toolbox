@@ -63,8 +63,8 @@ export function DataTable({
                     className="usa-button usa-button--unstyled"
                     onClick={() => action.onAction(row.id)}
                   >
-                    {action.label}
-                    <span className="usa-sr-only"> {row.name}</span>
+                    {action.label}{' '}
+                    <span className="usa-sr-only">{row.name}</span>
                   </button>
                 </td>
               ) : null}
