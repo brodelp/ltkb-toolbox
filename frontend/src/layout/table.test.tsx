@@ -106,6 +106,14 @@ describe('DataTable scroll container', () => {
     expect(wrapper).not.toContainElement(screen.getByRole('status'))
   })
 
+  it('is a region, so that it can carry a name', () => {
+    renderIt()
+    expect(screen.getByRole('table').parentElement).toHaveAttribute(
+      'role',
+      'region',
+    )
+  })
+
   it('is reachable by keyboard, so a keyboard user can scroll it', async () => {
     renderIt()
     const region = screen.getByRole('region')

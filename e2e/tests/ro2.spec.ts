@@ -998,6 +998,20 @@ test('RO-68 a 320 px window: the plot fits, is drawn, and can be used', async ({
   expect(g.width).toBeGreaterThan(MARGIN.left + MARGIN.right) // the small-container guard is not engaged
   expect(g.width).toBeLessThanOrEqual(320)
   expect(await pokingOut(page)).toEqual([])
+
+  // The table is scrollable, not clipped: the box has more to show than fits, it scrolls
+  // (overflow auto or scroll), and setting scrollLeft moves it, so every column is reachable.
+  const box = page.locator('.usa-table-container--scrollable')
+  const scroll = await box.evaluate((e) => {
+    const r = e.getBoundingClientRect()
+    const overflowX = getComputedStyle(e).overflowX
+    e.scrollLeft = 40
+    return { overflowX, right: r.right, clientWidth: e.clientWidth, scrollWidth: e.scrollWidth, scrollLeft: e.scrollLeft }
+  })
+  expect(['auto', 'scroll']).toContain(scroll.overflowX)
+  expect(scroll.right).toBeLessThanOrEqual(320 + 1)
+  expect(scroll.scrollWidth).toBeGreaterThan(scroll.clientWidth)
+  expect(scroll.scrollLeft).toBeGreaterThan(0)
   await expectBackingStore(page)
   await expectDrawnAt(page, g)
   await shoot(page, testInfo, 'narrow-320.png')
