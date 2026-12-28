@@ -7,9 +7,12 @@ import {
   type MouseEvent,
 } from 'react'
 import {
+  Form,
+  NumericField,
   Page,
   PlotCanvases,
   PlotTooltip,
+  SubmitButton,
   ToggleButton,
 } from '../../layout/components'
 import { clickActions, userDrugIndexes } from './click'
@@ -232,6 +235,40 @@ export default function Ro2Page() {
           </PlotTooltip>
         )}
       </PlotCanvases>
+      {/* The keyboard route to the thresholds (RO-36). The reducer parses and
+          validates; a rejection leaves everything but the message alone. */}
+      <Form
+        aria-label="Thresholds"
+        onSubmit={() =>
+          dispatch({
+            type: 'typeThresholds',
+            dose: state.inputs.thresholdDose,
+            logP: state.inputs.thresholdLogP,
+          })
+        }
+      >
+        <NumericField
+          id="ro2-threshold-dose"
+          label="Threshold daily dose (mg)"
+          value={state.inputs.thresholdDose}
+          onChange={(value) =>
+            dispatch({ type: 'input', field: 'thresholdDose', value })
+          }
+          status={state.messages.thresholdDose ? 'invalid' : 'valid'}
+          message={state.messages.thresholdDose ?? 'In mg, above zero.'}
+        />
+        <NumericField
+          id="ro2-threshold-logp"
+          label="Threshold logP"
+          value={state.inputs.thresholdLogP}
+          onChange={(value) =>
+            dispatch({ type: 'input', field: 'thresholdLogP', value })
+          }
+          status={state.messages.thresholdLogP ? 'invalid' : 'valid'}
+          message={state.messages.thresholdLogP ?? 'Any number.'}
+        />
+        <SubmitButton disabled={false}>Set thresholds</SubmitButton>
+      </Form>
     </Page>
   )
 }

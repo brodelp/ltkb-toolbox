@@ -470,3 +470,128 @@ describe('hovering the plot (RO-39 to RO-43, RO-45, RO-46)', () => {
     })
   })
 })
+
+describe('typed thresholds (RO-36, RO-72)', () => {
+  const doseField = () =>
+    screen.getByRole('textbox', { name: 'Threshold daily dose (mg)' })
+  const logPField = () =>
+    screen.getByRole('textbox', { name: 'Threshold logP' })
+  const apply = () => screen.getByRole('button', { name: 'Set thresholds' })
+  const typeBoth = async (dose: string, logP: string) => {
+    const user = userEvent.setup()
+    await user.clear(doseField())
+    if (dose) await user.type(doseField(), dose)
+    await user.clear(logPField())
+    if (logP) await user.type(logPField(), logP)
+    return user
+  }
+
+  it('starts with the default thresholds in the fields', async () => {
+    await loaded()
+    expect(doseField()).toHaveValue('100')
+    expect(logPField()).toHaveValue('3')
+  })
+
+  it('moves the thresholds in plotted space and re-locks the crosshair there (RO-36)', async () => {
+    await loaded()
+    const user = await typeBoth('250', '1.4')
+    await user.click(toggle()) // unlocked first: applying must lock again
+    await user.click(apply())
+    expect(lastScene().thresholdX).toBe(Math.log10(250))
+    expect(lastScene().thresholdY).toBe(1.4)
+    const at = T.toPixel(Math.log10(250), 1.4)
+    expect(lastOverlay().crosshair).toEqual({ px: at.px, py: at.py })
+    expect(toggle()).toHaveAttribute('aria-pressed', 'false')
+    expect(doseField()).toHaveValue('250')
+    expect(logPField()).toHaveValue('1.4')
+  })
+
+  it('applies from the keyboard with Enter', async () => {
+    await loaded()
+    const user = await typeBoth('250', '1.4')
+    await user.keyboard('{Enter}')
+    expect(lastScene().thresholdX).toBe(Math.log10(250))
+  })
+
+  it.each([
+    ['abc', 'a non-number'],
+    ['0', 'zero'],
+    ['-5', 'a negative number'],
+    ['', 'nothing'],
+  ])(
+    'rejects a dose of %s (%s): message beside the dose, thresholds stay, text stays',
+    async (bad) => {
+      await loaded()
+      const user = await typeBoth(bad, '1.4')
+      const scene = lastScene()
+      await user.click(apply())
+      expect(lastScene()).toBe(scene)
+      expect(lastScene()).toMatchObject({ thresholdX: 2, thresholdY: 3 })
+      expect(doseField()).toHaveAccessibleDescription(
+        'Threshold dose must be a number above zero.',
+      )
+      expect(doseField()).toHaveAttribute('aria-invalid', 'true')
+      expect(logPField()).not.toHaveAttribute('aria-invalid')
+      expect(doseField()).toHaveValue(bad)
+      expect(logPField()).toHaveValue('1.4')
+    },
+  )
+
+  it('rejects a non-numeric logP with its message beside the logP field only', async () => {
+    await loaded()
+    const user = await typeBoth('250', 'abc')
+    await user.click(apply())
+    expect(lastScene()).toMatchObject({ thresholdX: 2, thresholdY: 3 })
+    expect(logPField()).toHaveAccessibleDescription(
+      'Threshold logP must be a number.',
+    )
+    expect(doseField()).not.toHaveAttribute('aria-invalid')
+    expect(doseField()).toHaveValue('250')
+    expect(logPField()).toHaveValue('abc')
+  })
+
+  it('keeps the lock state, the rings and the crosshair on a rejection', async () => {
+    const { overlay } = await loaded()
+    const user = userEvent.setup()
+    await user.click(toggle())
+    const p = T.toPixel(Math.log10(500), 4)
+    fireEvent.click(overlay, { clientX: p.px, clientY: p.py })
+    await user.click(toggle())
+    const rings = lastOverlay().rings
+    await typeBoth('abc', '1')
+    await user.click(apply())
+    expect(toggle()).toHaveAttribute('aria-pressed', 'true')
+    expect(lastOverlay().rings).toEqual(rings)
+    expect(lastScene()).toMatchObject({ thresholdX: 2, thresholdY: 3 })
+  })
+
+  it('clears the message once a valid pair is applied', async () => {
+    await loaded()
+    const user = await typeBoth('abc', '1')
+    await user.click(apply())
+    await user.clear(doseField())
+    await user.type(doseField(), '50')
+    await user.click(apply())
+    expect(doseField()).not.toHaveAttribute('aria-invalid')
+    expect(lastScene().thresholdX).toBe(Math.log10(50))
+  })
+
+  it('shows a click on the plot in the fields', async () => {
+    const { overlay } = await loaded()
+    await userEvent.click(toggle())
+    const px = T.toPixel(Math.log10(250), 1.4)
+    fireEvent.click(overlay, { clientX: px.px, clientY: px.py })
+    expect(Number((doseField() as HTMLInputElement).value)).toBeCloseTo(250, 0)
+  })
+
+  it('leaves a hover on a drug alone: it does not depend on the thresholds', async () => {
+    const { overlay } = await loaded()
+    const p = T.toPixel(Math.log10(500), 4)
+    move(overlay, p.px, p.py)
+    const user = await typeBoth('250', '1.4')
+    await user.click(apply())
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'drug1(DD=500 mg, logP=4)',
+    )
+  })
+})
