@@ -914,10 +914,13 @@ describe('the user drug form (RO-51 to RO-60)', () => {
   describe('not a dataset drug (RO-57)', () => {
     it('adds no link and no legend entry, and a click on it opens nothing', async () => {
       const { overlay } = await loaded()
+      // the static help and reference links, and nothing a drug could add
+      const links = screen.getAllByRole('link').length
       await add('30', '-2', 'Mine')
       const p = pixel(30, -2)
       fireEvent.click(overlay, { clientX: p.px, clientY: p.py })
-      expect(screen.queryAllByRole('link')).toHaveLength(0)
+      expect(screen.getAllByRole('link')).toHaveLength(links)
+      expect(links).toBe(5)
       expect(screen.queryByText(/legend/i)).not.toBeInTheDocument()
       // the drug is a plot marker only: a click yields a ring and no navigation
       expect(lastOverlay().rings).toEqual([
@@ -1793,5 +1796,132 @@ describe('one transform for hover, click and the crosshair', () => {
     })
     const at = T.toPixel(2, 3)
     expect(lastOverlay().crosshair).toEqual({ px: at.px, py: at.py })
+  })
+})
+
+describe('the page in order (RO-63)', () => {
+  /** The real sections of the page, found by what they are. */
+  const sections = (container: HTMLElement) => ({
+    'the inputs and actions': screen.getByRole('form', { name: 'Add a drug' }),
+    'the threshold inputs': screen.getByRole('form', { name: 'Thresholds' }),
+    'the unlock control': toggle(),
+    'the plot': container.querySelector('canvas') as HTMLElement,
+    'the table': plotTable(),
+    'the logP help': screen.getByRole('region', { name: 'logP help' }),
+    'the references': screen.getByRole('heading', { name: 'Reference:' }),
+  })
+
+  /** The sections as they stand in the document, first to last. */
+  const inDocumentOrder = (container: HTMLElement) =>
+    Object.entries(sections(container))
+      .sort(([, a], [, b]) =>
+        a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING
+          ? -1
+          : 1,
+      )
+      .map(([name]) => name)
+
+  it('reads inputs and actions, unlock control, plot, table, logP help, references', async () => {
+    const { container } = await loaded()
+    const order = inDocumentOrder(container)
+    // The two forms are the page's inputs and actions: both come first.
+    expect(order.slice(0, 2).sort()).toEqual([
+      'the inputs and actions',
+      'the threshold inputs',
+    ])
+    expect(order.slice(2)).toEqual([
+      'the unlock control',
+      'the plot',
+      'the table',
+      'the logP help',
+      'the references',
+    ])
+  })
+
+  it('keeps the order once the data has failed to load', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.reject(new Error('down'))),
+    )
+    const { container } = render(<Ro2Page />)
+    await act(async () => undefined)
+    expect(dataStatus()).toHaveTextContent(/could not be loaded/)
+    expect(inDocumentOrder(container).slice(2)).toEqual([
+      'the unlock control',
+      'the plot',
+      'the table',
+      'the logP help',
+      'the references',
+    ])
+  })
+})
+
+describe('the logP help text (RO-64)', () => {
+  const help = () => screen.getByRole('region', { name: 'logP help' })
+
+  it('says how a logP is obtained, in the source wording', async () => {
+    await loaded()
+    expect(help()).toHaveTextContent(
+      /^LogP calculation: STEP 1: Convert chemical structure into SMILES code \(SMILES translator[^)]*\)\)\s*STEP 2: Calculate logP using the converted SMILES code \(logP calculation[^)]*\)\)$/,
+    )
+  })
+
+  it('links "SMILES translator" and "logP calculation" to the two calculators, each in a new tab without opener access', async () => {
+    await loaded()
+    const links = within(help()).getAllByRole('link')
+    expect(links.map((a) => a.textContent)).toEqual([
+      'SMILES translator (opens in a new tab)',
+      'logP calculation (opens in a new tab)',
+    ])
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      'https://pubchem.ncbi.nlm.nih.gov/edit2/index.html',
+      'https://vcclab.org/web/alogps/',
+    ])
+    for (const a of links) {
+      expect(a).toHaveAttribute('target', '_blank')
+      expect(a.getAttribute('rel')?.split(/\s+/)).toContain('noopener')
+    }
+  })
+})
+
+describe('the references (RO-65)', () => {
+  const block = () =>
+    screen.getByRole('heading', { name: 'Reference:' }).closest('section')!
+
+  it('is headed "Reference:" and lists three references', async () => {
+    await loaded()
+    expect(within(block()).getAllByRole('listitem')).toHaveLength(3)
+  })
+
+  it('ends each item with an Abstract link to its PubMed record, in a new tab without opener access', async () => {
+    await loaded()
+    const items = within(block()).getAllByRole('listitem')
+    const links = items.map((li) => within(li).getByRole('link'))
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      'https://www.ncbi.nlm.nih.gov/pubmed/?term=23258593',
+      'https://www.ncbi.nlm.nih.gov/pubmed/23390057',
+      'https://www.ncbi.nlm.nih.gov/pubmed/28327365',
+    ])
+    links.forEach((a, i) => {
+      expect(a).toHaveTextContent(/^Abstract/)
+      expect(a).toHaveAttribute('target', '_blank')
+      expect(a.getAttribute('rel')?.split(/\s+/)).toContain('noopener')
+      // the link is the item's last element: the item ends with it
+      expect(items[i].lastElementChild).toBe(a)
+    })
+  })
+
+  it('cites the three papers', async () => {
+    await loaded()
+    const items = within(block()).getAllByRole('listitem')
+    expect(items[0]).toHaveTextContent(
+      'Chen, M., Borlak, J. and Tong, W. High lipophilicity and high daily dose of oral medications are associated with significant risk for drug-induced liver injury. Hepatology, 2013 58(1):388-396.',
+    )
+    expect(items[1]).toHaveTextContent(
+      'Kaplowitz, N., Avoiding idiosyncratic DILI: Two is better than one. Hepatology, 2013. 58(1): 15-17.',
+    )
+    expect(items[2]).toHaveTextContent(
+      'Mishra, P., Chen, M., Direct-Acting Antivirals for Chronic Hepatitis C: Can Drug Properties Signal Potential for Liver Injury? Gastroenterology, 2017, 152(6), 1270-1274.',
+    )
   })
 })

@@ -9,11 +9,13 @@ import {
 import {
   ActionButton,
   DataTable,
+  ExternalLink,
   Form,
   NumericField,
   Page,
   PlotCanvases,
   PlotTooltip,
+  Section,
   SubmitButton,
   TextField,
   ToggleButton,
@@ -65,6 +67,25 @@ const regionText = (inRegion: boolean) =>
  * never by its place among the drawn ones. */
 const rowIdOf = (ref: RingRef) =>
   ref.kind === 'dataset' ? `dataset-${ref.id}` : `user-${ref.index}`
+/** The logP help links and the three cited papers (RO-64, RO-65). The source
+ * gave plain http; these are https. The ALOGPS calculator is on vcclab.org
+ * itself: its certificate does not cover the www name. */
+const SMILES_URL = 'https://pubchem.ncbi.nlm.nih.gov/edit2/index.html'
+const LOGP_URL = 'https://vcclab.org/web/alogps/'
+const REFERENCES = [
+  {
+    text: 'Chen, M., Borlak, J. and Tong, W. High lipophilicity and high daily dose of oral medications are associated with significant risk for drug-induced liver injury. Hepatology, 2013 58(1):388-396.',
+    href: 'https://www.ncbi.nlm.nih.gov/pubmed/?term=23258593',
+  },
+  {
+    text: 'Kaplowitz, N., Avoiding idiosyncratic DILI: Two is better than one. Hepatology, 2013. 58(1): 15-17.',
+    href: 'https://www.ncbi.nlm.nih.gov/pubmed/23390057',
+  },
+  {
+    text: 'Mishra, P., Chen, M., Direct-Acting Antivirals for Chronic Hepatitis C: Can Drug Properties Signal Potential for Liver Injury? Gastroenterology, 2017, 152(6), 1270-1274.',
+    href: 'https://www.ncbi.nlm.nih.gov/pubmed/28327365',
+  },
+] as const
 const MSG_DATA_FAILED =
   'The drug data could not be loaded. The plot shows the threshold lines only; reload the page to try again.'
 
@@ -332,44 +353,6 @@ export default function Ro2Page() {
 
   return (
     <Page title="Rule-of-Two (RO2)">
-      <ToggleButton
-        pressed={!locked}
-        onClick={() => {
-          // The pointer matters only while unlocked. Whatever relocked the
-          // crosshair (a click, typed thresholds, RESET) left the old position
-          // behind, so each unlock starts with no pointer, as the first did.
-          if (locked) setPointer(null)
-          dispatch({ type: 'unlock' })
-        }}
-      >
-        {locked ? 'Move thresholds (locked)' : 'Move thresholds (unlocked)'}
-      </ToggleButton>
-      {/* Always rendered, its text changed: a live region inserted already
-          holding text is not reliably announced. */}
-      <div role="status" aria-label="Data status">
-        {!loaded && <p>{failed ? MSG_DATA_FAILED : 'Loading the drug data'}</p>}
-      </div>
-      <PlotCanvases
-        containerRef={containerRef}
-        baseRef={baseRef}
-        overlayRef={overlayRef}
-        width={size?.width ?? 0}
-        height={size?.height ?? 0}
-        dpr={size?.dpr ?? 1}
-        onMouseMove={onMouseMove}
-        onMouseLeave={onMouseLeave}
-        onClick={onClick}
-      >
-        {hover && size && (
-          <PlotTooltip
-            anchor={hover.anchor}
-            boundsWidth={size.width}
-            boundsHeight={size.height}
-          >
-            {hover.text}
-          </PlotTooltip>
-        )}
-      </PlotCanvases>
       {/* The keyboard route to the thresholds (RO-36). The reducer parses and
           validates; a rejection leaves everything but the message alone. */}
       <Form
@@ -441,6 +424,44 @@ export default function Ro2Page() {
         </ActionButton>
       </Form>
       {state.messages.note && <p role="status">{state.messages.note}</p>}
+      <ToggleButton
+        pressed={!locked}
+        onClick={() => {
+          // The pointer matters only while unlocked. Whatever relocked the
+          // crosshair (a click, typed thresholds, RESET) left the old position
+          // behind, so each unlock starts with no pointer, as the first did.
+          if (locked) setPointer(null)
+          dispatch({ type: 'unlock' })
+        }}
+      >
+        {locked ? 'Move thresholds (locked)' : 'Move thresholds (unlocked)'}
+      </ToggleButton>
+      {/* Always rendered, its text changed: a live region inserted already
+          holding text is not reliably announced. */}
+      <div role="status" aria-label="Data status">
+        {!loaded && <p>{failed ? MSG_DATA_FAILED : 'Loading the drug data'}</p>}
+      </div>
+      <PlotCanvases
+        containerRef={containerRef}
+        baseRef={baseRef}
+        overlayRef={overlayRef}
+        width={size?.width ?? 0}
+        height={size?.height ?? 0}
+        dpr={size?.dpr ?? 1}
+        onMouseMove={onMouseMove}
+        onMouseLeave={onMouseLeave}
+        onClick={onClick}
+      >
+        {hover && size && (
+          <PlotTooltip
+            anchor={hover.anchor}
+            boundsWidth={size.width}
+            boundsHeight={size.height}
+          >
+            {hover.text}
+          </PlotTooltip>
+        )}
+      </PlotCanvases>
       <DataTable
         caption="Plotted drugs"
         columns={COLUMNS}
@@ -454,6 +475,25 @@ export default function Ro2Page() {
           },
         }}
       />
+      <section aria-label="logP help">
+        <p>
+          <strong>LogP calculation:</strong> STEP 1: Convert chemical structure
+          into SMILES code (
+          <ExternalLink href={SMILES_URL}>SMILES translator</ExternalLink>)
+          <br />
+          STEP 2: Calculate logP using the converted SMILES code (
+          <ExternalLink href={LOGP_URL}>logP calculation</ExternalLink>)
+        </p>
+      </section>
+      <Section title="Reference:">
+        <ol>
+          {REFERENCES.map((r) => (
+            <li key={r.href}>
+              {r.text} <ExternalLink href={r.href}>Abstract</ExternalLink>
+            </li>
+          ))}
+        </ol>
+      </Section>
     </Page>
   )
 }
