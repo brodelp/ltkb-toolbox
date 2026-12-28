@@ -279,7 +279,8 @@ export function drawRegion(
 
 /** The base canvas in RO-09's order, bottom to top: grid, threshold lines,
  * (axes), [Most-DILI points, No-DILI points, user drugs: task 4.5 slots in
- * here], high-risk region. The region goes above the points, not beside the
+ * here], high-risk region, then the legend (last, so the region never tints it).
+ * The region goes above the points, not beside the
  * threshold lines. Thresholds are in plotted space (x = log10 dose, logP).
  * The caller clears the canvas and sets the dpr transform first; this function
  * does neither. */
@@ -292,6 +293,8 @@ export function drawBase(
   drawGrid(ctx, t)
   drawThresholdLines(ctx, t, thresholdX, thresholdY)
   drawAxes(ctx, t)
-  // Points and the legend are drawn here by later tasks.
+  // Seam: the points and user drugs (task 4.5) are drawn here, under the region.
   drawRegion(ctx, t, thresholdX, thresholdY)
+  // The legend goes after the region, last on this canvas (RO-23): it must not
+  // be tinted by the translucent region.
 }

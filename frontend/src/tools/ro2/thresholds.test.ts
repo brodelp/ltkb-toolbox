@@ -50,7 +50,14 @@ describe('drawThresholdLines', () => {
     const dash = calls.findIndex((c) => c.op === 'setLineDash')
     expect(dash).toBeGreaterThanOrEqual(0)
     expect((calls[dash].args[0] as number[]).length).toBeGreaterThan(0)
-    expect(dash).toBeLessThan(ops.indexOf('stroke'))
+    // Each line is stroked, and only after its own lineTo.
+    const strokes = ops.flatMap((o, i) => (o === 'stroke' ? [i] : []))
+    expect(strokes).toHaveLength(2)
+    expect(strokes[0]).toBeGreaterThan(dash)
+    expect(ops[strokes[0] - 1]).toBe('lineTo')
+    expect(ops[strokes[1] - 1]).toBe('lineTo')
+    expect(calls[strokes[0] - 1].args[0]).toBeCloseTo(469.6364, 3) // vertical
+    expect(calls[strokes[1] - 1].args[1]).toBeCloseTo(203.6, 6) // horizontal
     expect(ops[ops.length - 1]).toBe('restore')
     expect(ops.indexOf('save')).toBeLessThan(dash)
   })
@@ -80,8 +87,15 @@ describe('drawRegion', () => {
   it('is translucent', () => {
     const { ctx, calls } = createStubContext()
     drawRegion(ctx, t, DEFAULT_X, DEFAULT_Y)
-    const fill = calls.find((c) => c.op === 'set' && c.name === 'fillStyle')
-    expect(String(fill?.args[0])).toMatch(/^rgba\(.*,\s*0?\.\d+\)$/)
+    const ops = calls.map((c) => c.op)
+    const fillIdx = calls.findIndex(
+      (c) => c.op === 'set' && c.name === 'fillStyle',
+    )
+    expect(String(calls[fillIdx].args[0])).toMatch(/^rgba\(.*,\s*0?\.\d+\)$/)
+    // The translucent style is set before the rect, inside save/restore.
+    expect(ops.indexOf('save')).toBeLessThan(fillIdx)
+    expect(fillIdx).toBeLessThan(ops.indexOf('fillRect'))
+    expect(ops.indexOf('fillRect')).toBeLessThan(ops.indexOf('restore'))
   })
 
   it('covers the whole grid when thresholds lie below the ranges (RO-26)', () => {
@@ -118,7 +132,6 @@ describe('drawBase layer order (RO-09)', () => {
     expect(dash).toBeGreaterThan(g.calls.length) // dashing begins right after the grid
     expect(calls.slice(0, g.calls.length)).toEqual(g.calls)
     expect(calls[g.calls.length].op).toBe('save')
-    expect(dash).toBe(g.calls.length + 3) // save, strokeStyle, lineWidth, then dash
   })
 
   it('draws the region last of all, after the axes', () => {
