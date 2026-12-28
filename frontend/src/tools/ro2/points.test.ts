@@ -127,6 +127,50 @@ describe('drawClassPoints', () => {
   })
 })
 
+/** Nesting depth of save/restore at each style set, and at the end. */
+function styleDepths(calls: Call[]) {
+  let depth = 0
+  let min = 0
+  const atSet: number[] = []
+  for (const c of calls) {
+    if (c.op === 'save') depth++
+    else if (c.op === 'restore') min = Math.min(min, --depth)
+    else if (c.op === 'set') atSet.push(depth)
+  }
+  return { end: depth, min, atSet }
+}
+
+describe('style leaks', () => {
+  it('drawMarker brackets its own styles: every set sits inside a marker-level save', () => {
+    const { ctx, calls } = createStubContext()
+    drawClassPoints(ctx, t, POINTS, 'most')
+    const { end, min, atSet } = styleDepths(calls)
+    expect([end, min]).toEqual([0, 0])
+    // Depth 1 is drawClassPoints' own bracket; a marker's sets must be deeper.
+    expect(atSet.length).toBeGreaterThan(0)
+    expect(Math.min(...atSet)).toBeGreaterThanOrEqual(2)
+  })
+
+  it('drawUserDrugs is bracketed and balanced', () => {
+    const { ctx, calls } = createStubContext()
+    drawUserDrugs(ctx, t, [USER])
+    expect(calls[0].op).toBe('save')
+    expect(calls[calls.length - 1].op).toBe('restore')
+    const { end, min, atSet } = styleDepths(calls)
+    expect([end, min]).toEqual([0, 0])
+    expect(Math.min(...atSet)).toBeGreaterThanOrEqual(2)
+  })
+
+  it('drawLegend is bracketed and balanced, markers included', () => {
+    const { ctx, calls } = createStubContext()
+    drawLegend(ctx, t)
+    expect(calls[0].op).toBe('save')
+    expect(calls[calls.length - 1].op).toBe('restore')
+    const { end, min } = styleDepths(calls)
+    expect([end, min]).toEqual([0, 0])
+  })
+})
+
 describe('drawUserDrugs', () => {
   it('draws a closed four-sided diamond, filled and outlined', () => {
     const { ctx, calls } = createStubContext()
@@ -215,12 +259,10 @@ describe('drawBase layer order (RO-09)', () => {
     const mostB = arcAt(calls, MOST_B)
     const noA = rectAt(calls, NO_A)
     const noB = rectAt(calls, NO_B)
-    const { px: ux } = at(USER)
     const user = idx(calls, (c) => c.op === 'closePath')
     const region = idx(calls, (c) => c.op === 'fillRect')
     const legendMost = idx(calls, (c) => c.args[0] === 'Most-DILI Concern')
     const legendNo = idx(calls, (c) => c.args[0] === 'No-DILI Concern')
-    expect(ux).toBeGreaterThan(0)
     for (const m of [mostA, mostB]) {
       for (const n of [noA, noB]) expect(m).toBeLessThan(n)
     }
@@ -244,13 +286,23 @@ describe('drawBase layer order (RO-09)', () => {
   })
 
   it('draws no lines from one drug to another (RO-19)', () => {
-    const { ctx, calls } = createStubContext()
-    drawBase(ctx, t, scene)
-    // Every moveTo starts a grid line (9 X ticks, 11 Y ticks), a threshold
-    // (2), the axes polyline (1) or the one diamond (1): none is a join
-    // between drugs, and the circles and squares use arc and rect.
-    const moves = ops(calls, 'moveTo').length
-    expect(moves).toBe(9 + 11 + 2 + 1 + 1)
+    const withDrugs = createStubContext()
+    drawBase(withDrugs.ctx, t, scene)
+    const frame = createStubContext()
+    drawBase(frame.ctx, t, { ...scene, points: [], userDrugs: [] })
+    // The frame alone: a grid line per tick (9 X, 11 Y), 2 thresholds, and the
+    // axes polyline (one moveTo, two lineTo).
+    expect(ops(frame.calls, 'moveTo')).toHaveLength(9 + 11 + 2 + 1)
+    expect(ops(frame.calls, 'lineTo')).toHaveLength(9 + 11 + 2 + 2)
+    // Four dataset points and one user drug add exactly the diamond's path
+    // (one moveTo, three lineTo): circles and squares use arc and rect, and no
+    // drug is joined to another.
+    expect(ops(withDrugs.calls, 'moveTo')).toHaveLength(
+      ops(frame.calls, 'moveTo').length + 1,
+    )
+    expect(ops(withDrugs.calls, 'lineTo')).toHaveLength(
+      ops(frame.calls, 'lineTo').length + 3,
+    )
   })
 
   it('draws nothing but the frame when there are no drugs', () => {

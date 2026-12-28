@@ -315,15 +315,20 @@ export interface UserDrugMarker {
   y: number
 }
 
-/** One filled marker with its outline. Callers wrap it in save/restore. */
-function drawMarker(
+/** Extra radius of a highlight ring beyond its marker, in CSS pixels. */
+const RING_GROW = 4
+const RING_LINE_WIDTH = 2.5
+
+/** The path of one marker shape, `grow` pixels larger all round. The ring and
+ * the marker share it, so a ring is always the same shape as its point. */
+function markerPath(
   ctx: Ctx2D,
   shape: MarkerShape,
   cx: number,
   cy: number,
-  color: string,
+  grow: number,
 ): void {
-  const r = MARKER_RADIUS
+  const r = MARKER_RADIUS + grow
   ctx.beginPath()
   if (shape === 'circle') {
     ctx.arc(cx, cy, r, 0, Math.PI * 2)
@@ -336,11 +341,24 @@ function drawMarker(
     ctx.lineTo(cx - r - 1, cy)
     ctx.closePath()
   }
+}
+
+/** One filled marker with its outline, bracketed so its styles never leak. */
+function drawMarker(
+  ctx: Ctx2D,
+  shape: MarkerShape,
+  cx: number,
+  cy: number,
+  color: string,
+): void {
+  ctx.save()
+  markerPath(ctx, shape, cx, cy, 0)
   ctx.fillStyle = color
   ctx.fill()
   ctx.strokeStyle = MARKER_OUTLINE
   ctx.lineWidth = MARKER_OUTLINE_WIDTH
   ctx.stroke()
+  ctx.restore()
 }
 
 /** One class's points, as separate markers: no line is ever drawn between
@@ -485,4 +503,77 @@ export function findDrugAt(
     }))
   }
   return best
+}
+
+/** Where the crosshair is, in CSS pixels; null hides it (RO-29). */
+export interface CrosshairPosition {
+  px: number
+  py: number
+}
+
+/** A highlight ring: the point's plotted-space position and what it is. */
+export interface Ring {
+  x: number
+  y: number
+  kind: Ro2Class | 'user'
+}
+
+export interface OverlayScene {
+  crosshair: CrosshairPosition | null
+  rings: readonly Ring[]
+}
+
+/** Solid, so it differs from the dashed threshold lines by pattern as well as
+ * by colour and weight (RO-27). */
+const CROSSHAIR_COLOR = '#005ea2'
+const CROSSHAIR_LINE_WIDTH = 2
+
+/** The crosshair: one vertical and one horizontal line, each across the full
+ * grid, solid and thicker than the dashed threshold lines (RO-27). Drawn on
+ * the overlay, so it always lies above the base's threshold lines. */
+export function drawCrosshair(
+  ctx: Ctx2D,
+  t: Transform,
+  at: CrosshairPosition,
+): void {
+  const { left, right, top, bottom } = t.grid
+  ctx.save()
+  ctx.strokeStyle = CROSSHAIR_COLOR
+  ctx.lineWidth = CROSSHAIR_LINE_WIDTH
+  ctx.setLineDash([])
+  ctx.beginPath()
+  ctx.moveTo(at.px, top)
+  ctx.lineTo(at.px, bottom)
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.moveTo(left, at.py)
+  ctx.lineTo(right, at.py)
+  ctx.stroke()
+  ctx.restore()
+}
+
+/** A highlight ring: an outline, never a fill, centred on the point, the same
+ * shape as its marker, larger than it, in the marker's class colour (RO-45).
+ * The point stays visible inside. */
+export function drawRing(ctx: Ctx2D, t: Transform, ring: Ring): void {
+  const { px, py } = t.toPixel(ring.x, ring.y)
+  const shape = ring.kind === 'user' ? USER_SHAPE : CLASS_SHAPE[ring.kind]
+  const color = ring.kind === 'user' ? USER_COLOR : CLASS_COLOR[ring.kind]
+  ctx.save()
+  markerPath(ctx, shape, px, py, RING_GROW)
+  ctx.strokeStyle = color
+  ctx.lineWidth = RING_LINE_WIDTH
+  ctx.stroke()
+  ctx.restore()
+}
+
+/** The overlay canvas: rings, then the crosshair above them. The caller clears
+ * the canvas and sets the dpr transform first. Never draws base content. */
+export function drawOverlay(
+  ctx: Ctx2D,
+  t: Transform,
+  scene: OverlayScene,
+): void {
+  for (const ring of scene.rings) drawRing(ctx, t, ring)
+  if (scene.crosshair) drawCrosshair(ctx, t, scene.crosshair)
 }
