@@ -1,4 +1,4 @@
-import type { FormEvent, ReactNode } from 'react'
+import type { ComponentProps, FormEvent, ReactNode } from 'react'
 
 /**
  * The state of a form field. Every field always shows its state as text;
@@ -80,6 +80,17 @@ export function TextField({
       />
     </div>
   )
+}
+
+/**
+ * A labelled numeric entry with its own inline message. It is a TextField
+ * fixed to the decimal keypad, so a tool cannot forget `inputMode`; the value
+ * is still text, never type="number".
+ */
+export function NumericField(
+  props: Omit<ComponentProps<typeof TextField>, 'inputMode'>,
+) {
+  return <TextField {...props} inputMode="decimal" />
 }
 
 /** A labelled single choice. An empty value shows the placeholder prompt. */

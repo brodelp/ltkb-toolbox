@@ -4,11 +4,14 @@ import type { ReactNode } from 'react'
 export {
   ExternalLink,
   Form,
+  NumericField,
   SelectField,
   SubmitButton,
   TextField,
 } from './forms'
 export type { FieldStatus } from './forms'
+export { DataTable } from './table'
+export type { TableColumn, TableRow } from './table'
 
 /** A tool's page: a heading and its content. Tools build pages from this. */
 export function Page({

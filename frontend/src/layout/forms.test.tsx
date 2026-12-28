@@ -6,6 +6,7 @@ import {
   ExternalLink,
   type FieldStatus,
   Form,
+  NumericField,
   SelectField,
   SubmitButton,
   TextField,
@@ -107,6 +108,69 @@ describe('TextField', () => {
     const input = screen.getByRole('textbox', { name: 'Dose' })
     expect(input).toHaveAttribute('inputmode', 'text')
     await userEvent.setup().type(input, '5')
+    expect(onChange).toHaveBeenCalledWith('5')
+  })
+})
+
+describe('NumericField', () => {
+  function renderNumeric(status: FieldStatus, message: string) {
+    render(
+      <NumericField
+        id="threshold"
+        label="Dose threshold (mg)"
+        value=""
+        onChange={() => {}}
+        status={status}
+        message={message}
+      />,
+    )
+    return screen.getByRole('textbox', { name: 'Dose threshold (mg)' })
+  }
+
+  it('is a decimal text entry, never type="number"', () => {
+    const input = renderNumeric('empty', 'Required')
+    expect(input).toHaveAttribute('type', 'text')
+    expect(input).toHaveAttribute('inputmode', 'decimal')
+  })
+
+  it.each(statuses)('reports the %s state in text', (status, message) => {
+    const input = renderNumeric(status, message)
+    expect(input).toHaveAccessibleDescription(message)
+    expect(document.getElementById('threshold-status')).toHaveTextContent(
+      message,
+    )
+  })
+
+  it.each(statuses)(
+    'marks only invalid as an error (%s)',
+    (status, message) => {
+      const input = renderNumeric(status, message)
+      const text = document.getElementById('threshold-status')
+      if (status === 'invalid') {
+        expect(input).toHaveAttribute('aria-invalid', 'true')
+        expect(text).toHaveClass('usa-error-message')
+      } else {
+        expect(input).not.toHaveAttribute('aria-invalid')
+        expect(text).toHaveClass('usa-hint')
+      }
+    },
+  )
+
+  it('reports what is typed', async () => {
+    const onChange = vi.fn()
+    render(
+      <NumericField
+        id="t"
+        label="T"
+        value=""
+        onChange={onChange}
+        status="empty"
+        message="Required"
+      />,
+    )
+    await userEvent
+      .setup()
+      .type(screen.getByRole('textbox', { name: 'T' }), '5')
     expect(onChange).toHaveBeenCalledWith('5')
   })
 })
