@@ -973,3 +973,138 @@ describe('the user drug form (RO-51 to RO-60)', () => {
     })
   })
 })
+
+describe('RESET (RO-61)', () => {
+  const nameField = () => screen.getByRole('textbox', { name: 'Name' })
+  const doseField = () =>
+    screen.getByRole('textbox', { name: 'Daily dose (mg)' })
+  const logPField = () => screen.getByRole('textbox', { name: 'logP' })
+  const reset = () => screen.getByRole('button', { name: 'RESET' })
+  const click = (el: Element, px: number, py: number) =>
+    fireEvent.click(el, { clientX: px, clientY: py })
+  const pixel = (dose: number, logP: number) =>
+    T.toPixel(Math.log10(dose), logP)
+
+  /** The user's work, all of it: two drugs, two permanent rings, thresholds
+   * moved, the crosshair unlocked again and fresh text typed in the form. */
+  async function workedPage() {
+    const utils = await loaded()
+    const user = userEvent.setup()
+    for (const [name, dose, logP] of [
+      ['First', '30', '-2'],
+      ['Second', '40', '1'],
+    ]) {
+      await user.clear(nameField())
+      await user.type(nameField(), name)
+      await user.clear(doseField())
+      await user.type(doseField(), dose)
+      await user.clear(logPField())
+      await user.type(logPField(), logP)
+      await user.click(screen.getByRole('button', { name: 'GO' }))
+    }
+    await user.click(toggle())
+    const user1 = pixel(30, -2)
+    click(utils.overlay, user1.px, user1.py)
+    const data1 = pixel(500, 4)
+    click(utils.overlay, data1.px, data1.py)
+    click(utils.overlay, 313.3, 271.7) // empty grid: moves and locks
+    await user.click(toggle()) // unlocked again
+    await user.clear(doseField())
+    await user.type(doseField(), '77')
+    return { ...utils, user }
+  }
+
+  it('starts from a genuinely changed state', async () => {
+    await workedPage()
+    expect(lastScene().userDrugs).toHaveLength(2)
+    expect(lastOverlay().rings).toHaveLength(2)
+    expect(lastScene().thresholdX).not.toBe(2)
+    expect(toggle()).toHaveAttribute('aria-pressed', 'true')
+    expect(nameField()).toHaveValue('Second')
+    expect(doseField()).toHaveValue('77')
+    expect(screen.getByRole('list', { name: 'Your drugs' })).toBeInTheDocument()
+  })
+
+  it('clears the three inputs', async () => {
+    const { user } = await workedPage()
+    await user.click(reset())
+    expect(nameField()).toHaveValue('')
+    expect(doseField()).toHaveValue('')
+    expect(logPField()).toHaveValue('')
+  })
+
+  it('removes every user drug from the plot and from the list', async () => {
+    const { user } = await workedPage()
+    await user.click(reset())
+    expect(lastScene().userDrugs).toHaveLength(0)
+    expect(
+      screen.queryByRole('list', { name: 'Your drugs' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('clears every permanent ring, dataset and user', async () => {
+    const { user } = await workedPage()
+    await user.click(reset())
+    expect(lastOverlay().rings).toEqual([])
+  })
+
+  it('returns the thresholds to dose 100 mg and logP 3, drawn and typed', async () => {
+    const { user } = await workedPage()
+    await user.click(reset())
+    expect(lastScene()).toMatchObject({ thresholdX: 2, thresholdY: 3 })
+    expect(
+      screen.getByRole('textbox', { name: 'Threshold daily dose (mg)' }),
+    ).toHaveValue('100')
+    expect(screen.getByRole('textbox', { name: 'Threshold logP' })).toHaveValue(
+      '3',
+    )
+  })
+
+  it('locks the crosshair at the defaults, from an unlocked page', async () => {
+    const { overlay, user } = await workedPage()
+    move(overlay, 300, 200)
+    expect(lastOverlay().crosshair).toEqual({ px: 300, py: 200 })
+    await user.click(reset())
+    expect(toggle()).toHaveAttribute('aria-pressed', 'false')
+    const at = T.toPixel(2, 3)
+    expect(lastOverlay().crosshair).toEqual({ px: at.px, py: at.py })
+    move(overlay, 600, 100)
+    expect(lastOverlay().crosshair).toEqual({ px: at.px, py: at.py })
+  })
+
+  it('keeps the dataset on the plot', async () => {
+    const { user } = await workedPage()
+    await user.click(reset())
+    expect(lastScene().points.map((p) => p.name)).toEqual(['drug1', 'drug2'])
+  })
+
+  it('clears a rejection message and its aria-invalid', async () => {
+    const { user } = await workedPage()
+    await user.clear(logPField())
+    await user.type(logPField(), 'abc')
+    await user.click(screen.getByRole('button', { name: 'GO' }))
+    expect(logPField()).toHaveAttribute('aria-invalid', 'true')
+    await user.click(reset())
+    expect(logPField()).not.toHaveAttribute('aria-invalid')
+    expect(logPField()).toHaveAccessibleDescription('Any number.')
+  })
+
+  it('does not bring back the old crosshair position when unlocked later', async () => {
+    const { overlay, user } = await workedPage()
+    move(overlay, 300, 200)
+    await user.click(reset())
+    await user.click(toggle())
+    expect(lastOverlay().crosshair).toBeNull() // no pointer yet, not (300, 200)
+    move(overlay, 450, 120)
+    expect(lastOverlay().crosshair).toEqual({ px: 450, py: 120 })
+  })
+
+  it('withdraws the tooltip of a user drug that no longer exists', async () => {
+    const { overlay, user } = await workedPage()
+    const p = pixel(40, 1)
+    move(overlay, p.px, p.py)
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Second(DD=40')
+    await user.click(reset())
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+  })
+})

@@ -222,7 +222,13 @@ export default function Ro2Page() {
     <Page title="Rule-of-Two (RO2)">
       <ToggleButton
         pressed={!locked}
-        onClick={() => dispatch({ type: 'unlock' })}
+        onClick={() => {
+          // The pointer matters only while unlocked. Whatever relocked the
+          // crosshair (a click, typed thresholds, RESET) left the old position
+          // behind, so each unlock starts with no pointer, as the first did.
+          if (locked) setPointer(null)
+          dispatch({ type: 'unlock' })
+        }}
       >
         {locked ? 'Move thresholds (locked)' : 'Move thresholds (unlocked)'}
       </ToggleButton>
@@ -314,8 +320,9 @@ export default function Ro2Page() {
           message={state.messages.logP ?? 'Any number.'}
         />
         <SubmitButton disabled={false}>GO</SubmitButton>
-        {/* RESET is behaviour for task 5.7. */}
-        <ActionButton>RESET</ActionButton>
+        <ActionButton onClick={() => dispatch({ type: 'reset' })}>
+          RESET
+        </ActionButton>
       </Form>
       {state.messages.note && <p role="status">{state.messages.note}</p>}
       {state.userDrugs.length > 0 && (
