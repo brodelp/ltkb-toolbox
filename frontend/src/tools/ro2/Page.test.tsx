@@ -1,0 +1,231 @@
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { RawDrug } from './data'
+import type { BaseScene, OverlayScene, PlotSize } from './plot'
+import { createTransform } from './plot'
+
+// jsdom has no canvas, so the renderer module is replaced by a recorder: these
+// tests assert what the page asked the renderer to draw, not pixels.
+const fake = vi.hoisted(() => ({
+  scenes: [] as BaseScene[],
+  overlays: [] as OverlayScene[],
+  sizes: [] as PlotSize[],
+  destroyed: 0,
+  created: 0,
+}))
+
+vi.mock('./renderer', async () => {
+  const { createTransform } = await import('./plot')
+  return {
+    createRenderer: () => {
+      fake.created += 1
+      let transform: ReturnType<typeof createTransform> | null = null
+      return {
+        resize: (size: PlotSize) => {
+          fake.sizes.push(size)
+          transform = createTransform(size)
+        },
+        setScene: (s: BaseScene) => void fake.scenes.push(s),
+        setOverlay: (s: OverlayScene) => void fake.overlays.push(s),
+        getTransform: () => transform,
+        destroy: () => void (fake.destroyed += 1),
+      }
+    },
+  }
+})
+
+import Ro2Page from './Page'
+
+const T = createTransform({ width: 800, height: 500, dpr: 1 })
+const raw = (id: number, dose: number, logP: number): RawDrug => ({
+  LTKBID: id,
+  LTKBID1: `LT${id}`,
+  Name: `drug${id}`,
+  DOSE: dose,
+  ALOGP: logP,
+  vDILI: 'vMost-DILI-Concern',
+})
+const DRUGS = [raw(1, 500, 4), raw(2, 10, 1)]
+
+let resolveFetch: (drugs: RawDrug[]) => void
+
+beforeEach(() => {
+  fake.scenes.length = fake.overlays.length = fake.sizes.length = 0
+  fake.destroyed = fake.created = 0
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    get: () => 800,
+  })
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+    {} as never,
+  )
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = (Drugs) =>
+            resolve({ ok: true, json: async () => ({ Drugs }) })
+        }),
+    ),
+  )
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  Reflect.deleteProperty(HTMLElement.prototype, 'clientWidth')
+})
+
+const lastScene = () => fake.scenes[fake.scenes.length - 1]
+const lastOverlay = () => fake.overlays[fake.overlays.length - 1]
+
+async function loaded() {
+  const utils = render(<Ro2Page />)
+  await act(async () => resolveFetch(DRUGS))
+  const canvases = utils.container.querySelectorAll('canvas')
+  return { ...utils, base: canvases[0], overlay: canvases[1] }
+}
+const toggle = () => screen.getByRole('button', { name: /^Move thresholds/ })
+const move = (el: Element, px: number, py: number) =>
+  fireEvent.mouseMove(el, { clientX: px, clientY: py })
+
+describe('page and startup (RO-31)', () => {
+  it('has the tool title and two canvases hidden from assistive technology', async () => {
+    const { base, overlay } = await loaded()
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Rule-of-Two (RO2)' }),
+    ).toBeInTheDocument()
+    for (const c of [base, overlay])
+      expect(c).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('first shows only the threshold lines at the defaults, with no crosshair', () => {
+    render(<Ro2Page />)
+    expect(screen.getByRole('status')).toHaveTextContent(/loading/i)
+    expect(lastScene()).toMatchObject({ thresholdX: 2, thresholdY: 3 })
+    expect(lastScene().points).toHaveLength(0)
+    expect(lastScene().userDrugs).toHaveLength(0)
+    expect(lastOverlay().crosshair).toBeNull()
+  })
+
+  it('adds the points and locks the crosshair at the defaults once data arrives', async () => {
+    await loaded()
+    expect(lastScene().points.map((p) => p.name)).toEqual(['drug1', 'drug2'])
+    expect(lastScene()).toMatchObject({ thresholdX: 2, thresholdY: 3 })
+    const at = T.toPixel(2, 3)
+    expect(lastOverlay().crosshair).toEqual({ px: at.px, py: at.py })
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('sizes the canvases from the container and the device pixel ratio', async () => {
+    const { base, overlay } = await loaded()
+    expect(fake.sizes.at(-1)).toEqual({ width: 800, height: 500, dpr: 1 })
+    for (const c of [base, overlay]) {
+      expect(c.width).toBe(800)
+      expect(c.height).toBe(500)
+      expect(c.style.width).toBe('800px')
+      expect(c.style.height).toBe('500px')
+    }
+  })
+
+  it('creates the renderer once and destroys it on unmount', async () => {
+    const { unmount, overlay } = await loaded()
+    await userEvent.click(toggle())
+    move(overlay, 300, 200)
+    expect(fake.created).toBe(1)
+    unmount()
+    expect(fake.destroyed).toBe(1)
+  })
+})
+
+describe('locked crosshair (RO-28)', () => {
+  it('ignores the pointer while locked', async () => {
+    const { overlay } = await loaded()
+    const at = T.toPixel(2, 3)
+    move(overlay, 300, 200)
+    move(overlay, 600, 100)
+    expect(lastOverlay().crosshair).toEqual({ px: at.px, py: at.py })
+    fireEvent.mouseLeave(overlay)
+    expect(lastOverlay().crosshair).toEqual({ px: at.px, py: at.py })
+  })
+})
+
+describe('unlocked crosshair (RO-29)', () => {
+  it('follows the pointer, and hides when it leaves', async () => {
+    const { overlay } = await loaded()
+    await userEvent.click(toggle())
+    move(overlay, 300, 200)
+    expect(lastOverlay().crosshair).toEqual({ px: 300, py: 200 })
+    move(overlay, 450, 120)
+    expect(lastOverlay().crosshair).toEqual({ px: 450, py: 120 })
+    fireEvent.mouseLeave(overlay)
+    expect(lastOverlay().crosshair).toBeNull()
+  })
+
+  it('is clamped to the grid', async () => {
+    const { overlay } = await loaded()
+    await userEvent.click(toggle())
+    move(overlay, 0, 0)
+    expect(lastOverlay().crosshair).toEqual({ px: T.grid.left, py: T.grid.top })
+    move(overlay, 5000, 5000)
+    expect(lastOverlay().crosshair).toEqual({
+      px: T.grid.right,
+      py: T.grid.bottom,
+    })
+  })
+
+  it('does not move the thresholds or repaint the base', async () => {
+    const { overlay } = await loaded()
+    await userEvent.click(toggle())
+    const scene = lastScene()
+    const count = fake.scenes.length
+    move(overlay, 300, 200)
+    move(overlay, 310, 210)
+    expect(lastScene().points).toBe(scene.points)
+    expect(lastScene().userDrugs).toBe(scene.userDrugs)
+    expect(lastScene()).toMatchObject({ thresholdX: 2, thresholdY: 3 })
+    // Any extra setScene calls must carry the same references (no repaint).
+    for (const s of fake.scenes.slice(count - 1)) {
+      expect(s.points).toBe(scene.points)
+    }
+  })
+})
+
+describe('"Move thresholds" control (RO-30)', () => {
+  it('reports locked in aria-pressed and in its text', async () => {
+    await loaded()
+    expect(toggle()).toHaveAttribute('aria-pressed', 'false')
+    expect(toggle()).toHaveTextContent('Move thresholds (locked)')
+  })
+
+  it('reports unlocked in aria-pressed and in its text after activation', async () => {
+    await loaded()
+    await userEvent.click(toggle())
+    expect(toggle()).toHaveAttribute('aria-pressed', 'true')
+    expect(toggle()).toHaveTextContent('Move thresholds (unlocked)')
+  })
+
+  it('does nothing when used while already unlocked', async () => {
+    const { overlay } = await loaded()
+    await userEvent.click(toggle())
+    move(overlay, 300, 200)
+    const scenes = fake.scenes.length
+    const overlays = fake.overlays.length
+    await userEvent.click(toggle())
+    expect(toggle()).toHaveAttribute('aria-pressed', 'true')
+    expect(toggle()).toHaveTextContent('Move thresholds (unlocked)')
+    expect(fake.scenes.length).toBe(scenes)
+    expect(fake.overlays.length).toBe(overlays)
+    expect(lastOverlay().crosshair).toEqual({ px: 300, py: 200 })
+  })
+
+  it('can be activated from the keyboard', async () => {
+    await loaded()
+    const user = userEvent.setup()
+    toggle().focus()
+    await user.keyboard('{Enter}')
+    expect(toggle()).toHaveAttribute('aria-pressed', 'true')
+  })
+})

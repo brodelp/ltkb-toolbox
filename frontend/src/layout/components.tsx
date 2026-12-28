@@ -44,3 +44,5 @@ export function Section({
     </section>
   )
 }
+
+export { PlotCanvases, ToggleButton } from './plot'
