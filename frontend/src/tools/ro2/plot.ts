@@ -35,6 +35,8 @@ export interface Ctx2D {
   fillText(text: string, x: number, y: number): void
   save(): void
   restore(): void
+  translate(x: number, y: number): void
+  rotate(angle: number): void
 }
 
 /** Room around the grid, in CSS pixels, for tick labels and axis titles. */
@@ -108,4 +110,110 @@ export function createTransform({ width, height, dpr }: PlotSize): Transform {
       py >= grid.top &&
       py <= grid.bottom,
   }
+}
+
+/** X axis ticks: one per integer from -3 to 5, labelled with the dose it
+ * stands for (RO-13). The label at 5 is blank on purpose; the axis itself
+ * runs on to 5.8 with no tick there. Single source of truth: the canvas and
+ * the page's text description both read this. */
+export const X_TICKS: readonly { x: number; label: string }[] = [
+  { x: -3, label: '0.001' },
+  { x: -2, label: '0.01' },
+  { x: -1, label: '0.1' },
+  { x: 0, label: '1.0' },
+  { x: 1, label: '10.0' },
+  { x: 2, label: '100.0' },
+  { x: 3, label: '1000.0' },
+  { x: 4, label: '10000.0' },
+  { x: 5, label: '' },
+]
+
+/** Y axis ticks: every 2 across Y_RANGE, labelled as plain integers (RO-14). */
+export const Y_TICKS: readonly { y: number; label: string }[] = Array.from(
+  { length: (Y_RANGE[1] - Y_RANGE[0]) / 2 + 1 },
+  (_, i) => {
+    const y = Y_RANGE[0] + 2 * i
+    return { y, label: String(y) }
+  },
+)
+
+export const X_AXIS_TITLE = 'daily dose (mg)'
+export const Y_AXIS_TITLE = 'lipophilicity (measured by logP)'
+
+const GRID_COLOR = '#d9d9d9'
+const AXIS_COLOR = '#565c65'
+const TEXT_COLOR = '#1b1b1b'
+const TICK_FONT = '12px sans-serif'
+const TITLE_FONT = '14px sans-serif'
+/** Gap between the grid edge and the tick labels. */
+const LABEL_GAP = 8
+/** Distance of the X title's centre below the grid. */
+const X_TITLE_OFFSET = 34
+/** Distance of the Y title's centre left of the grid; clear of the labels. */
+const Y_TITLE_OFFSET = 44
+
+/** The grid: a line through every tick, both axes. Drawn first, so it lies
+ * beneath everything else (RO-09, RO-15). Leaves the canvas clearing and the
+ * dpr transform to the caller. */
+export function drawGrid(ctx: Ctx2D, t: Transform): void {
+  const { left, right, top, bottom } = t.grid
+  ctx.strokeStyle = GRID_COLOR
+  ctx.lineWidth = 1
+  for (const { x } of X_TICKS) {
+    const { px } = t.toPixel(x, 0)
+    ctx.beginPath()
+    ctx.moveTo(px, top)
+    ctx.lineTo(px, bottom)
+    ctx.stroke()
+  }
+  for (const { y } of Y_TICKS) {
+    const { py } = t.toPixel(0, y)
+    ctx.beginPath()
+    ctx.moveTo(left, py)
+    ctx.lineTo(right, py)
+    ctx.stroke()
+  }
+}
+
+/** The axis lines, tick labels and the two axis titles. */
+export function drawAxes(ctx: Ctx2D, t: Transform): void {
+  const { left, right, top, bottom } = t.grid
+  ctx.strokeStyle = AXIS_COLOR
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.moveTo(left, top)
+  ctx.lineTo(left, bottom)
+  ctx.lineTo(right, bottom)
+  ctx.stroke()
+
+  ctx.fillStyle = TEXT_COLOR
+  ctx.font = TICK_FONT
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'top'
+  for (const { x, label } of X_TICKS) {
+    ctx.fillText(label, t.toPixel(x, 0).px, bottom + LABEL_GAP)
+  }
+  ctx.textAlign = 'right'
+  ctx.textBaseline = 'middle'
+  for (const { y, label } of Y_TICKS) {
+    ctx.fillText(label, left - LABEL_GAP, t.toPixel(0, y).py)
+  }
+
+  ctx.font = TITLE_FONT
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(X_AXIS_TITLE, (left + right) / 2, bottom + X_TITLE_OFFSET)
+  // Rotated a quarter turn anticlockwise so it reads bottom to top.
+  ctx.save()
+  ctx.translate(left - Y_TITLE_OFFSET, (top + bottom) / 2)
+  ctx.rotate(-Math.PI / 2)
+  ctx.fillText(Y_AXIS_TITLE, 0, 0)
+  ctx.restore()
+}
+
+/** The base canvas so far: grid first, then the axes. Later layers (threshold
+ * lines, region, points, legend) are drawn after this by their own functions. */
+export function drawBase(ctx: Ctx2D, t: Transform): void {
+  drawGrid(ctx, t)
+  drawAxes(ctx, t)
 }

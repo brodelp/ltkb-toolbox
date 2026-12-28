@@ -37,6 +37,8 @@ const MEMBERS: Record<keyof Ctx2D, 'method' | 'prop'> = {
   fillText: 'method',
   save: 'method',
   restore: 'method',
+  translate: 'method',
+  rotate: 'method',
 }
 
 export function createStubContext(): {
