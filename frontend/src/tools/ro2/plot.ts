@@ -140,8 +140,8 @@ export const Y_TICKS: readonly { y: number; label: string }[] = Array.from(
 export const X_AXIS_TITLE = 'daily dose (mg)'
 export const Y_AXIS_TITLE = 'lipophilicity (measured by logP)'
 
-const GRID_COLOR = '#d9d9d9'
-const AXIS_COLOR = '#565c65'
+export const GRID_COLOR = '#d9d9d9'
+export const AXIS_COLOR = '#565c65'
 const TEXT_COLOR = '#1b1b1b'
 const TICK_FONT = '12px sans-serif'
 const TITLE_FONT = '14px sans-serif'
@@ -175,9 +175,11 @@ export function drawGrid(ctx: Ctx2D, t: Transform): void {
   }
 }
 
-/** The axis lines, tick labels and the two axis titles. */
+/** The axis lines, tick labels and the two axis titles. Wrapped in save/restore
+ * so the styles it sets do not leak into later layers. */
 export function drawAxes(ctx: Ctx2D, t: Transform): void {
   const { left, right, top, bottom } = t.grid
+  ctx.save()
   ctx.strokeStyle = AXIS_COLOR
   ctx.lineWidth = 1
   ctx.beginPath()
@@ -208,6 +210,7 @@ export function drawAxes(ctx: Ctx2D, t: Transform): void {
   ctx.translate(left - Y_TITLE_OFFSET, (top + bottom) / 2)
   ctx.rotate(-Math.PI / 2)
   ctx.fillText(Y_AXIS_TITLE, 0, 0)
+  ctx.restore()
   ctx.restore()
 }
 
@@ -277,7 +280,9 @@ export function drawRegion(
 /** The base canvas in RO-09's order, bottom to top: grid, threshold lines,
  * (axes), [Most-DILI points, No-DILI points, user drugs: task 4.5 slots in
  * here], high-risk region. The region goes above the points, not beside the
- * threshold lines. Thresholds are in plotted space (x = log10 dose, logP). */
+ * threshold lines. Thresholds are in plotted space (x = log10 dose, logP).
+ * The caller clears the canvas and sets the dpr transform first; this function
+ * does neither. */
 export function drawBase(
   ctx: Ctx2D,
   t: Transform,

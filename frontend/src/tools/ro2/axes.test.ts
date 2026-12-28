@@ -10,6 +10,8 @@ import {
   drawAxes,
   drawBase,
   drawGrid,
+  GRID_COLOR,
+  AXIS_COLOR,
 } from './plot'
 
 const t = createTransform({ width: 800, height: 600, dpr: 2 })
@@ -206,33 +208,139 @@ describe('drawAxes', () => {
   })
 })
 
-describe('drawBase', () => {
-  it('draws the grid before anything else, then the axes', () => {
+describe('drawing is real, not just geometry', () => {
+  it('strokes every grid segment, with the grid colour set first', () => {
     const { ctx, calls } = createStubContext()
-    drawBase(ctx, t, 2, 3)
-    const firstText = calls.findIndex((c) => c.op === 'fillText')
-    const lastGridStroke = calls.findIndex((c) => c.op === 'fillText') - 1
-    expect(firstText).toBeGreaterThan(0)
-    // Everything before the first label is grid: lines only.
-    const head = calls.slice(0, lastGridStroke)
-    expect(head.some((c) => c.op === 'fillText' || c.op === 'rotate')).toBe(
-      false,
-    )
-    expect(lines(head).length).toBeGreaterThanOrEqual(
+    drawGrid(ctx, t)
+    expect(calls[0]).toEqual({
+      op: 'set',
+      name: 'strokeStyle',
+      args: [GRID_COLOR],
+    })
+    calls.forEach((c, i) => {
+      if (c.op === 'lineTo') expect(calls[i + 1].op).toBe('stroke')
+    })
+    expect(calls.filter((c) => c.op === 'stroke')).toHaveLength(
       X_TICKS.length + Y_TICKS.length,
     )
-    // The very first drawing operation is the grid's first line.
-    const firstDraw = calls.find((c) => c.op !== 'set')
-    expect(firstDraw?.op).toBe('beginPath')
   })
 
-  it('keeps the fixed ranges whatever the data (RO-11)', () => {
+  it('draws the axis line left,top -> left,bottom -> right,bottom and strokes it', () => {
+    const { ctx, calls } = createStubContext()
+    drawAxes(ctx, t)
+    const i = calls.findIndex((c) => c.op === 'moveTo')
+    const { left, right, top, bottom } = t.grid
+    expect(calls.slice(i - 3, i + 4)).toEqual([
+      { op: 'set', name: 'strokeStyle', args: [AXIS_COLOR] },
+      { op: 'set', name: 'lineWidth', args: [1] },
+      { op: 'beginPath', args: [] },
+      { op: 'moveTo', args: [left, top] },
+      { op: 'lineTo', args: [left, bottom] },
+      { op: 'lineTo', args: [right, bottom] },
+      { op: 'stroke', args: [] },
+    ])
+    // RO-12: the axis runs the full width to 5.8, past the last tick at 5.
+    expect(right).toBe(t.toPixel(X_RANGE[1], 0).px)
+    expect(right).toBeGreaterThan(t.toPixel(5, 0).px)
+  })
+
+  it('sets a fill colour and aligns the X labels centre/top, the Y labels right/middle', () => {
+    const { ctx, calls } = createStubContext()
+    drawAxes(ctx, t)
+    const state: Record<string, unknown> = {}
+    const seen: {
+      text: unknown
+      align: unknown
+      base: unknown
+      fill: unknown
+    }[] = []
+    for (const c of calls) {
+      if (c.op === 'set') state[c.name as string] = c.args[0]
+      if (c.op === 'fillText')
+        seen.push({
+          text: c.args[0],
+          align: state.textAlign,
+          base: state.textBaseline,
+          fill: state.fillStyle,
+        })
+    }
+    expect(seen).toHaveLength(X_TICKS.length + Y_TICKS.length + 2)
+    for (const s of seen.slice(0, 9)) {
+      expect([s.align, s.base]).toEqual(['center', 'top'])
+    }
+    for (const s of seen.slice(9, 20)) {
+      expect([s.align, s.base]).toEqual(['right', 'middle'])
+    }
+    for (const s of seen) expect(typeof s.fill).toBe('string')
+  })
+
+  it('translates before it rotates, then writes the title at the origin', () => {
+    const { ctx, calls } = createStubContext()
+    drawAxes(ctx, t)
+    const ops = calls.map((c) => c.op)
+    expect(ops.indexOf('translate')).toBeGreaterThan(-1)
+    expect(ops.indexOf('translate')).toBeLessThan(ops.indexOf('rotate'))
+    expect(ops.indexOf('rotate')).toBeLessThan(
+      calls.findIndex((c) => c.args[0] === Y_AXIS_TITLE),
+    )
+  })
+
+  it('leaves the context state as it found it (save/restore balanced)', () => {
+    const { ctx, calls } = createStubContext()
+    drawAxes(ctx, t)
+    let depth = 0
+    for (const c of calls) {
+      if (c.op === 'save') depth++
+      if (c.op === 'restore') depth--
+      expect(depth).toBeGreaterThanOrEqual(0)
+    }
+    expect(depth).toBe(0)
+    expect(calls[0].op).toBe('save')
+    expect(calls[calls.length - 1].op).toBe('restore')
+  })
+})
+
+describe('drawBase layer order', () => {
+  it('starts with the grid, and the grid ends before the axis line begins', () => {
+    const { ctx, calls } = createStubContext()
+    drawBase(ctx, t, 2, 3)
+    expect(calls[0]).toEqual({
+      op: 'set',
+      name: 'strokeStyle',
+      args: [GRID_COLOR],
+    })
+    const axisStyle = calls.findIndex(
+      (c) => c.op === 'set' && c.args[0] === AXIS_COLOR,
+    )
+    const strokesBefore = calls
+      .slice(0, axisStyle)
+      .filter((c) => c.op === 'stroke').length
+    // 20 grid strokes plus the 2 dashed threshold lines come before the axes.
+    expect(strokesBefore).toBeGreaterThanOrEqual(
+      X_TICKS.length + Y_TICKS.length,
+    )
+    // No label is written before the axes layer starts.
+    expect(calls.slice(0, axisStyle).some((c) => c.op === 'fillText')).toBe(
+      false,
+    )
+    // The last grid line (top of the Y ticks) is drawn before the axis path.
+    const lastGridMove = calls
+      .map((c, k) => ({ c, k }))
+      .filter(
+        ({ c }) =>
+          c.op === 'moveTo' &&
+          c.args[0] === t.grid.left &&
+          c.args[1] === t.toPixel(0, 10).py,
+      )[0].k
+    const axisMove = calls.findIndex(
+      (c, k) => k > axisStyle && c.op === 'moveTo',
+    )
+    expect(lastGridMove).toBeLessThan(axisMove)
+  })
+
+  it('has tick constants that span the fixed ranges (RO-11)', () => {
     expect(X_TICKS[0].x).toBe(X_RANGE[0])
     expect(Y_TICKS[0].y).toBe(Y_RANGE[0])
     expect(Y_TICKS[Y_TICKS.length - 1].y).toBe(Y_RANGE[1])
-    const { ctx, calls } = createStubContext()
-    drawBase(ctx, t, 2, 3)
-    const segs = lines(calls)
-    expect(segs.some((s) => s.from[0] === t.grid.left)).toBe(true)
   })
 })
