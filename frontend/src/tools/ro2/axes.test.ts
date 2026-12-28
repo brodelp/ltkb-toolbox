@@ -209,7 +209,7 @@ describe('drawAxes', () => {
 describe('drawBase', () => {
   it('draws the grid before anything else, then the axes', () => {
     const { ctx, calls } = createStubContext()
-    drawBase(ctx, t)
+    drawBase(ctx, t, 2, 3)
     const firstText = calls.findIndex((c) => c.op === 'fillText')
     const lastGridStroke = calls.findIndex((c) => c.op === 'fillText') - 1
     expect(firstText).toBeGreaterThan(0)
@@ -231,7 +231,7 @@ describe('drawBase', () => {
     expect(Y_TICKS[0].y).toBe(Y_RANGE[0])
     expect(Y_TICKS[Y_TICKS.length - 1].y).toBe(Y_RANGE[1])
     const { ctx, calls } = createStubContext()
-    drawBase(ctx, t)
+    drawBase(ctx, t, 2, 3)
     const segs = lines(calls)
     expect(segs.some((s) => s.from[0] === t.grid.left)).toBe(true)
   })

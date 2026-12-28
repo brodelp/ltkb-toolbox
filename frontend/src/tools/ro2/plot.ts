@@ -211,9 +211,82 @@ export function drawAxes(ctx: Ctx2D, t: Transform): void {
   ctx.restore()
 }
 
-/** The base canvas so far: grid first, then the axes. Later layers (threshold
- * lines, region, points, legend) are drawn after this by their own functions. */
-export function drawBase(ctx: Ctx2D, t: Transform): void {
+const THRESHOLD_COLOR = '#1b1b1b'
+const THRESHOLD_DASH = [6, 4]
+const THRESHOLD_LINE_WIDTH = 1.5
+/** Translucent so the points beneath the region stay visible (RO-09). */
+const REGION_FILL = 'rgba(178, 34, 34, 0.12)'
+
+const clamp = (v: number, lo: number, hi: number) =>
+  Math.min(Math.max(v, lo), hi)
+
+/** The threshold position in pixels, clamped to the grid for drawing only;
+ * the stored thresholds are never altered (RO-26). */
+function thresholdPixels(t: Transform, thresholdX: number, thresholdY: number) {
+  const { px, py } = t.toPixel(
+    clamp(thresholdX, X_RANGE[0], X_RANGE[1]),
+    clamp(thresholdY, Y_RANGE[0], Y_RANGE[1]),
+  )
+  return { px, py }
+}
+
+/** The two dashed threshold lines, across the full grid (RO-16, RO-17). Not
+ * interactive and not in the legend: nothing here registers a handler or
+ * records a hit target. Layer: immediately above the grid (RO-09). */
+export function drawThresholdLines(
+  ctx: Ctx2D,
+  t: Transform,
+  thresholdX: number,
+  thresholdY: number,
+): void {
+  const { left, right, top, bottom } = t.grid
+  const { px, py } = thresholdPixels(t, thresholdX, thresholdY)
+  ctx.save()
+  ctx.strokeStyle = THRESHOLD_COLOR
+  ctx.lineWidth = THRESHOLD_LINE_WIDTH
+  ctx.setLineDash(THRESHOLD_DASH)
+  ctx.beginPath()
+  ctx.moveTo(px, top)
+  ctx.lineTo(px, bottom)
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.moveTo(left, py)
+  ctx.lineTo(right, py)
+  ctx.stroke()
+  ctx.restore()
+}
+
+/** The translucent high-risk region: from the vertical threshold line to the
+ * right edge and from the horizontal one to the top edge (RO-24). Clamped to
+ * the grid, so it is always a rectangle inside it (RO-26). Layer: above the
+ * points, which is why drawBase calls it last (RO-09). */
+export function drawRegion(
+  ctx: Ctx2D,
+  t: Transform,
+  thresholdX: number,
+  thresholdY: number,
+): void {
+  const { right, top } = t.grid
+  const { px, py } = thresholdPixels(t, thresholdX, thresholdY)
+  ctx.save()
+  ctx.fillStyle = REGION_FILL
+  ctx.fillRect(px, top, right - px, py - top)
+  ctx.restore()
+}
+
+/** The base canvas in RO-09's order, bottom to top: grid, threshold lines,
+ * (axes), [Most-DILI points, No-DILI points, user drugs: task 4.5 slots in
+ * here], high-risk region. The region goes above the points, not beside the
+ * threshold lines. Thresholds are in plotted space (x = log10 dose, logP). */
+export function drawBase(
+  ctx: Ctx2D,
+  t: Transform,
+  thresholdX: number,
+  thresholdY: number,
+): void {
   drawGrid(ctx, t)
+  drawThresholdLines(ctx, t, thresholdX, thresholdY)
   drawAxes(ctx, t)
+  // Points and the legend are drawn here by later tasks.
+  drawRegion(ctx, t, thresholdX, thresholdY)
 }
