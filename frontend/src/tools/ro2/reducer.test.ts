@@ -264,6 +264,10 @@ describe('threshold set by typing (RO-36)', () => {
     expect(s.locked).toBe(true)
   })
 
+  // A regression guard, not a proof of RED: the drug and the threshold both
+  // reach their x through the same Math.log10, so this cannot tell a correct
+  // comparison from one that merely agrees with itself. The exact-boundary
+  // cases are pinned in data.test.ts.
   it('counts a drug added at exactly a typed awkward dose as inside (R21)', () => {
     const typed = run(initialState, {
       type: 'typeThresholds',

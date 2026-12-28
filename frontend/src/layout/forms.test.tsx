@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import {
+  ActionButton,
   ExternalLink,
   type FieldStatus,
   Form,
@@ -250,6 +251,28 @@ describe('SubmitButton', () => {
     expect(button).toBeDisabled()
     rerender(<SubmitButton disabled={false}>Calculate</SubmitButton>)
     expect(button).toBeEnabled()
+  })
+})
+
+describe('ActionButton', () => {
+  it('is a plain button: it never submits the form it sits in', async () => {
+    const onSubmit = vi.fn()
+    const onClick = vi.fn()
+    render(
+      <Form onSubmit={onSubmit} aria-label="Example">
+        <ActionButton onClick={onClick}>RESET</ActionButton>
+      </Form>,
+    )
+    const button = screen.getByRole('button', { name: 'RESET' })
+    expect(button).toHaveAttribute('type', 'button')
+    await userEvent.click(button)
+    expect(onClick).toHaveBeenCalledTimes(1)
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('can be used before it has behaviour', async () => {
+    render(<ActionButton>RESET</ActionButton>)
+    await userEvent.click(screen.getByRole('button', { name: 'RESET' }))
   })
 })
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PlottedDrug } from './data'
-import { clickActions, userDrugIndexes } from './click'
+import { clickActions, drawnUserDrugs } from './click'
 import { createTransform } from './plot'
 import { initialState, reducer, type Action, type State } from './reducer'
 
@@ -29,14 +29,8 @@ const add = (s: State, dose: string, logP: string) =>
 
 /** The actions a click at a pixel produces, for a state. */
 function clickAt(state: State, px: number, py: number) {
-  const marked = state.userDrugs.filter((d) => d.plotted)
-  return clickActions(
-    T,
-    { points, userDrugs: marked },
-    userDrugIndexes(state.userDrugs),
-    px,
-    py,
-  )
+  const { drawn, indexes } = drawnUserDrugs(state.userDrugs)
+  return clickActions(T, { points, userDrugs: drawn }, indexes, px, py)
 }
 const pixelOf = (dose: number, logP: number) =>
   T.toPixel(Math.log10(dose), logP)
@@ -97,12 +91,14 @@ describe('clickActions (RO-32, RO-33, RO-35, RO-47)', () => {
   })
 })
 
-describe('userDrugIndexes', () => {
-  it('lists the state index of each drawn user drug, in drawn order', () => {
+describe('drawnUserDrugs', () => {
+  it('returns the drawn drugs and the state index of each, in drawn order', () => {
     let s = add(initialState, '0.0001', '2')
     s = add(s, '30', '-2')
     s = add(s, '500', '50')
     s = add(s, '40', '1')
-    expect(userDrugIndexes(s.userDrugs)).toEqual([1, 3])
+    const { drawn, indexes } = drawnUserDrugs(s.userDrugs)
+    expect(indexes).toEqual([1, 3])
+    expect(drawn).toEqual([s.userDrugs[1], s.userDrugs[3]])
   })
 })

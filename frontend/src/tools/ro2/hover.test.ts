@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PlottedDrug } from './data'
 import { hoverAt, tooltipText } from './hover'
-import { userDrugIndexes } from './click'
+import { drawnUserDrugs } from './click'
 import { createTransform } from './plot'
 import type { UserDrug } from './reducer'
 
@@ -54,6 +54,19 @@ describe('tooltipText (RO-41, RO-42)', () => {
       'a(DD=0.123456789 mg, logP=1.23456789)',
     )
   })
+
+  it('never writes an exponent, for a typed value too small or too large for the default text (RO-42)', () => {
+    expect(tooltipText('a', 1e-7, -1e-7)).toBe(
+      'a(DD=0.0000001 mg, logP=-0.0000001)',
+    )
+    expect(tooltipText('a', 1.5e-7, 2)).toBe('a(DD=0.00000015 mg, logP=2)')
+    expect(tooltipText('a', 1e21, 0)).toBe(
+      'a(DD=1000000000000000000000 mg, logP=0)',
+    )
+    expect(tooltipText('a', 1.2345e22, 0)).toBe(
+      'a(DD=12345000000000000000000 mg, logP=0)',
+    )
+  })
 })
 
 describe('hoverAt', () => {
@@ -82,13 +95,13 @@ describe('hoverAt', () => {
 
   it('maps a drawn user drug to the right state entry when an undrawn one precedes it', () => {
     const states = [user('hidden', 1e9, 0, false), user('mine', 50, -8.67)]
-    const drawn = states.filter((d) => d.plotted)
+    const { drawn, indexes } = drawnUserDrugs(states)
     const at = T.toPixel(states[1].x, states[1].y)
     const h = hoverAt(
       T,
       { points: [], userDrugs: drawn },
       states,
-      userDrugIndexes(states),
+      indexes,
       at.px,
       at.py,
     )

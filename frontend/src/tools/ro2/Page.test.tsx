@@ -337,7 +337,8 @@ describe('hovering the plot (RO-39 to RO-43, RO-45, RO-46)', () => {
   const MITOTANE = named(10, 'mitotane', 10000, 5.745)
   const LOW = named(11, 'lowdrug', 0.001, -8.67)
   const EDGE = named(12, 'edgedrug', 630957, 9) // log10 about 5.8: the right edge
-  const HOVER_DRUGS = [...DRUGS, MITOTANE, LOW, EDGE]
+  const TOP = named(13, 'topdrug', 0.001, 9.9) // the top-left corner
+  const HOVER_DRUGS = [...DRUGS, MITOTANE, LOW, EDGE, TOP]
   const at = (r: RawDrug) => T.toPixel(Math.log10(r.DOSE), r.ALOGP)
   const ringsNow = () => lastOverlay().rings
   const tooltip = () => screen.queryByRole('tooltip')
@@ -421,6 +422,7 @@ describe('hovering the plot (RO-39 to RO-43, RO-45, RO-46)', () => {
   describe('placement (RO-43)', () => {
     const SIZE = { w: 150, h: 20 }
     beforeEach(() => {
+      SIZE.h = 20
       Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
         configurable: true,
         get: () => SIZE.w,
@@ -459,13 +461,24 @@ describe('hovering the plot (RO-39 to RO-43, RO-45, RO-46)', () => {
       expect(left).toBeGreaterThanOrEqual(0)
     })
 
-    it('stays inside the plot at the left and top edges', async () => {
+    it('is pushed down from the top edge when centring it would leave the plot', async () => {
+      SIZE.h = 120 // tall enough that centring beside a point near the top overflows
       const { overlay } = await loaded(HOVER_DRUGS)
-      const p = at(LOW)
+      const p = at(TOP)
+      expect(p.py - SIZE.h / 2).toBeLessThan(0) // unclamped it would start above the plot
       move(overlay, p.px, p.py)
       const { left, top } = box()
-      expect(left).toBeGreaterThanOrEqual(0)
       expect(top).toBeGreaterThanOrEqual(0)
+      expect(left).toBeGreaterThanOrEqual(0)
+    })
+
+    it('is lifted from the bottom edge when centring it would leave the plot', async () => {
+      SIZE.h = 200
+      const { overlay } = await loaded(HOVER_DRUGS)
+      const p = at(LOW)
+      expect(p.py + SIZE.h / 2).toBeGreaterThan(500) // unclamped it would end below the plot
+      move(overlay, p.px, p.py)
+      const { top } = box()
       expect(top + SIZE.h).toBeLessThanOrEqual(500)
     })
   })
@@ -593,5 +606,370 @@ describe('typed thresholds (RO-36, RO-72)', () => {
     expect(screen.getByRole('tooltip')).toHaveTextContent(
       'drug1(DD=500 mg, logP=4)',
     )
+  })
+})
+
+describe('the user drug form (RO-51 to RO-60)', () => {
+  const nameField = () => screen.getByRole('textbox', { name: 'Name' })
+  const doseField = () =>
+    screen.getByRole('textbox', { name: 'Daily dose (mg)' })
+  const logPField = () => screen.getByRole('textbox', { name: 'logP' })
+  const go = () => screen.getByRole('button', { name: 'GO' })
+  const drugList = () => screen.queryByRole('list', { name: 'Your drugs' })
+  const drugRows = () =>
+    screen.queryAllByRole('listitem').map((li) => li.textContent)
+  /** Type into the form without pressing GO. */
+  async function fill(dose: string, logP: string, name = '') {
+    const user = userEvent.setup()
+    for (const [field, value] of [
+      [nameField(), name],
+      [doseField(), dose],
+      [logPField(), logP],
+    ] as const) {
+      await user.clear(field)
+      if (value) await user.type(field, value)
+    }
+    return user
+  }
+  /** Type and press GO. */
+  async function add(dose: string, logP: string, name = '') {
+    const user = await fill(dose, logP, name)
+    await user.click(go())
+    return user
+  }
+  const pixel = (dose: number, logP: number) =>
+    T.toPixel(Math.log10(dose), logP)
+
+  it('starts with three empty inputs and the actions GO and RESET (RO-51)', async () => {
+    await loaded()
+    for (const f of [nameField(), doseField(), logPField()])
+      expect(f).toHaveValue('')
+    expect(screen.getByRole('button', { name: 'GO' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'RESET' })).toBeInTheDocument()
+    expect(drugList()).not.toBeInTheDocument()
+  })
+
+  it('puts every field in its own labelled control, each with its hint as description', async () => {
+    await loaded()
+    expect(doseField()).toHaveAccessibleDescription('In mg, above zero.')
+    expect(logPField()).toHaveAccessibleDescription('Any number.')
+    expect(nameField()).toHaveAccessibleDescription(
+      'Optional. Left empty, the drug is called NewDrug.',
+    )
+  })
+
+  describe('validation (RO-52, RO-72)', () => {
+    it.each([
+      ['abc', '2', 'a non-number'],
+      ['0', '2', 'zero'],
+      ['-5', '2', 'a negative number'],
+      ['', '2', 'nothing'],
+    ])(
+      'rejects a dose of %s (%s): message beside the dose, nothing added, text kept',
+      async (dose, logP) => {
+        await loaded()
+        const scene = lastScene()
+        await add(dose, logP, 'Mine')
+        expect(doseField()).toHaveAccessibleDescription(
+          'Daily dose must be a number above zero.',
+        )
+        expect(doseField()).toHaveAttribute('aria-invalid', 'true')
+        expect(logPField()).not.toHaveAttribute('aria-invalid')
+        expect(lastScene()).toBe(scene)
+        expect(lastScene().userDrugs).toHaveLength(0)
+        expect(drugList()).not.toBeInTheDocument()
+        expect(doseField()).toHaveValue(dose)
+        expect(logPField()).toHaveValue(logP)
+        expect(nameField()).toHaveValue('Mine')
+      },
+    )
+
+    it('rejects a logP that is not a number, with the message beside the logP only', async () => {
+      await loaded()
+      await add('50', 'abc')
+      expect(logPField()).toHaveAccessibleDescription('logP must be a number.')
+      expect(logPField()).toHaveAttribute('aria-invalid', 'true')
+      expect(doseField()).not.toHaveAttribute('aria-invalid')
+      expect(lastScene().userDrugs).toHaveLength(0)
+      expect(doseField()).toHaveValue('50')
+      expect(logPField()).toHaveValue('abc')
+    })
+
+    it('trims surrounding whitespace', async () => {
+      await loaded()
+      await add(' 50 ', ' 2 ')
+      expect(lastScene().userDrugs).toHaveLength(1)
+    })
+
+    it('keeps the earlier drug, its ring and the typed values when a later GO fails (RO-72)', async () => {
+      const { overlay } = await loaded()
+      await add('30', '-2', 'First')
+      const p = pixel(30, -2)
+      fireEvent.click(overlay, { clientX: p.px, clientY: p.py })
+      const rings = lastOverlay().rings
+      expect(rings).toHaveLength(1)
+      const scene = lastScene()
+      await add('40', 'abc', 'Second')
+      expect(lastScene()).toBe(scene)
+      expect(lastScene().userDrugs).toHaveLength(1)
+      expect(lastOverlay().rings).toEqual(rings)
+      expect(drugRows()).toHaveLength(1)
+      expect(nameField()).toHaveValue('Second')
+      expect(doseField()).toHaveValue('40')
+      expect(logPField()).toHaveValue('abc')
+    })
+
+    it('clears the messages once a valid drug is added', async () => {
+      await loaded()
+      const user = await add('abc', 'xyz')
+      await user.clear(doseField())
+      await user.type(doseField(), '50')
+      await user.clear(logPField())
+      await user.type(logPField(), '2')
+      await user.click(go())
+      expect(doseField()).not.toHaveAttribute('aria-invalid')
+      expect(logPField()).not.toHaveAttribute('aria-invalid')
+    })
+  })
+
+  describe('where a drug is drawn and what it says (RO-53, RO-54)', () => {
+    it('places it at log10(dose) and logP and shows the typed values in its tooltip', async () => {
+      const { overlay } = await loaded()
+      await add('500', '4.5', 'Mine')
+      expect(lastScene().userDrugs).toHaveLength(1)
+      expect(lastScene().userDrugs[0]).toMatchObject({
+        x: Math.log10(500),
+        y: 4.5,
+      })
+      const p = pixel(500, 4.5)
+      move(overlay, p.px, p.py)
+      expect(screen.getByRole('tooltip').textContent).toBe(
+        'Mine(DD=500 mg, logP=4.5)',
+      )
+    })
+
+    it('names an unnamed drug NewDrug', async () => {
+      const { overlay } = await loaded()
+      await add('500', '4.5')
+      const p = pixel(500, 4.5)
+      move(overlay, p.px, p.py)
+      expect(screen.getByRole('tooltip').textContent).toBe(
+        'NewDrug(DD=500 mg, logP=4.5)',
+      )
+      expect(drugRows()).toEqual([
+        'NewDrug(DD=500 mg, logP=4.5): in the high-risk region',
+      ])
+    })
+
+    it('treats a name of spaces as empty', async () => {
+      await loaded()
+      await add('500', '4.5', '   ')
+      expect(drugRows()[0]).toMatch(/^NewDrug\(/)
+    })
+
+    it('shows the values as typed, in plain decimals, even for a tiny dose (RO-42)', async () => {
+      await loaded()
+      await add('0.0000001', '-0.0000001', 'Tiny')
+      expect(drugRows()).toEqual([
+        'Tiny(DD=0.0000001 mg, logP=-0.0000001): outside the high-risk region; not plotted, outside the plotted range',
+      ])
+    })
+
+    it('hovers a user drug with its own text and ring, over a dataset drug beneath it', async () => {
+      const { overlay } = await loaded()
+      await add('500', '4', 'Mine') // exactly on dataset drug1
+      const p = pixel(500, 4)
+      move(overlay, p.px, p.py)
+      expect(screen.getByRole('tooltip').textContent).toBe(
+        'Mine(DD=500 mg, logP=4)',
+      )
+      expect(lastOverlay().rings).toEqual([
+        { x: Math.log10(500), y: 4, kind: 'user' },
+      ])
+    })
+
+    it('opens a permanent ring on a clicked user drug, and not the undrawn drug before it', async () => {
+      const { overlay } = await loaded()
+      await add('0.0001', '2', 'Hidden') // accepted, not drawn: state index 0
+      await add('30', '-2', 'Shown') // drawn: state index 1
+      const p = pixel(30, -2)
+      fireEvent.click(overlay, { clientX: p.px, clientY: p.py })
+      expect(lastOverlay().rings).toEqual([
+        { x: Math.log10(30), y: -2, kind: 'user' },
+      ])
+      move(overlay, 700, 450)
+      fireEvent.mouseLeave(overlay)
+      expect(lastOverlay().rings).toEqual([
+        { x: Math.log10(30), y: -2, kind: 'user' },
+      ])
+    })
+
+    it('updates a tooltip already showing when GO adds a drug under the pointer (stale hover)', async () => {
+      const { overlay } = await loaded()
+      const p = pixel(500, 4)
+      move(overlay, p.px, p.py) // dataset drug1 under the pointer
+      expect(screen.getByRole('tooltip').textContent).toBe(
+        'drug1(DD=500 mg, logP=4)',
+      )
+      await add('500', '4', 'Mine') // the pointer has not moved
+      expect(screen.getByRole('tooltip').textContent).toBe(
+        'Mine(DD=500 mg, logP=4)',
+      )
+      expect(lastOverlay().rings).toEqual([
+        { x: Math.log10(500), y: 4, kind: 'user' },
+      ])
+    })
+  })
+
+  describe('the region mark (RO-55, RO-56)', () => {
+    it('says in words whether a drug is in the high-risk region, with no colour needed', async () => {
+      await loaded()
+      await add('500', '4.5', 'In')
+      await add('10', '1', 'Out')
+      expect(drugRows()).toEqual([
+        'In(DD=500 mg, logP=4.5): in the high-risk region',
+        'Out(DD=10 mg, logP=1): outside the high-risk region',
+      ])
+    })
+
+    it('counts a dose of exactly 100 with a logP of exactly 3 as inside, against the defaults', async () => {
+      await loaded()
+      await add('100', '3', 'Edge')
+      expect(drugRows()).toEqual([
+        'Edge(DD=100 mg, logP=3): in the high-risk region',
+      ])
+    })
+
+    it.each([
+      ['99.99', '3'],
+      ['100', '2.99'],
+    ])('counts %s mg / logP %s as outside', async (dose, logP) => {
+      await loaded()
+      await add(dose, logP)
+      expect(drugRows()[0]).toMatch(/: outside the high-risk region$/)
+    })
+
+    it('keeps the mark it had when the thresholds are moved afterwards', async () => {
+      await loaded()
+      const user = userEvent.setup()
+      await add('500', '4.5', 'In') // inside at the defaults
+      await add('10', '1', 'Out') // outside at the defaults
+      const set = async (dose: string, logP: string) => {
+        const d = screen.getByRole('textbox', {
+          name: 'Threshold daily dose (mg)',
+        })
+        const l = screen.getByRole('textbox', { name: 'Threshold logP' })
+        await user.clear(d)
+        await user.type(d, dose)
+        await user.clear(l)
+        await user.type(l, logP)
+        await user.click(screen.getByRole('button', { name: 'Set thresholds' }))
+      }
+      await set('5000', '9') // 'In' would now be outside, 'Out' still outside
+      expect(lastScene().thresholdX).toBe(Math.log10(5000))
+      await set('1', '-5') // 'Out' would now be inside
+      expect(lastScene().thresholdY).toBe(-5)
+      expect(drugRows()).toEqual([
+        'In(DD=500 mg, logP=4.5): in the high-risk region',
+        'Out(DD=10 mg, logP=1): outside the high-risk region',
+      ])
+      // and a drug added now is judged against the thresholds now in force
+      await add('10', '1', 'Later')
+      expect(drugRows()[2]).toMatch(/: in the high-risk region$/)
+    })
+  })
+
+  describe('not a dataset drug (RO-57)', () => {
+    it('adds no link and no legend entry, and a click on it opens nothing', async () => {
+      const { overlay } = await loaded()
+      await add('30', '-2', 'Mine')
+      const p = pixel(30, -2)
+      fireEvent.click(overlay, { clientX: p.px, clientY: p.py })
+      expect(screen.queryAllByRole('link')).toHaveLength(0)
+      expect(screen.queryByText(/legend/i)).not.toBeInTheDocument()
+      // the drug is a plot marker only: a click yields a ring and no navigation
+      expect(lastOverlay().rings).toEqual([
+        { x: Math.log10(30), y: -2, kind: 'user' },
+      ])
+    })
+  })
+
+  it('accumulates drugs, in the order added (RO-58)', async () => {
+    await loaded()
+    await add('30', '-2', 'First')
+    await add('40', '1', 'Second')
+    expect(lastScene().userDrugs).toHaveLength(2)
+    expect(lastScene().userDrugs[0]).toMatchObject({ y: -2 })
+    expect(lastScene().userDrugs[1]).toMatchObject({ y: 1 })
+    expect(drugRows()).toHaveLength(2)
+  })
+
+  describe('after GO (RO-59)', () => {
+    it('leaves the typed values and the locked crosshair as they were', async () => {
+      await loaded()
+      const crosshair = lastOverlay().crosshair
+      await add('500', '4.5', 'Mine')
+      expect(nameField()).toHaveValue('Mine')
+      expect(doseField()).toHaveValue('500')
+      expect(logPField()).toHaveValue('4.5')
+      expect(toggle()).toHaveAttribute('aria-pressed', 'false')
+      expect(lastOverlay().crosshair).toEqual(crosshair)
+    })
+
+    it('leaves an unlocked crosshair unlocked', async () => {
+      await loaded()
+      await userEvent.click(toggle())
+      await add('500', '4.5')
+      expect(toggle()).toHaveAttribute('aria-pressed', 'true')
+      expect(lastScene()).toMatchObject({ thresholdX: 2, thresholdY: 3 })
+    })
+
+    it('adds a second drug with the same typed values on another GO', async () => {
+      await loaded()
+      const user = await add('500', '4.5')
+      await user.click(go())
+      expect(lastScene().userDrugs).toHaveLength(2)
+    })
+  })
+
+  describe('outside the plotted range (RO-60)', () => {
+    it.each([
+      ['0.0001', '2', 'dose below the range'],
+      ['500', '50', 'logP above the range'],
+      ['500', '-50', 'logP below the range'],
+      ['1000000', '2', 'dose above the range'],
+    ])(
+      'accepts %s mg / logP %s (%s): not drawn, with a note and a listing',
+      async (dose, logP) => {
+        await loaded()
+        await add(dose, logP, 'Far')
+        expect(lastScene().userDrugs).toHaveLength(0)
+        expect(
+          screen.getByText(
+            'This drug is outside the plotted range, so it is not drawn.',
+          ),
+        ).toBeInTheDocument()
+        expect(drugRows()).toHaveLength(1)
+        expect(drugRows()[0]).toContain('not plotted')
+        expect(doseField()).toHaveValue(dose) // inputs stay, as for any GO
+      },
+    )
+
+    it('draws a drug exactly on the range limits', async () => {
+      await loaded()
+      await add('0.001', '-10') // the bottom-left corner, both bounds inclusive
+      expect(lastScene().userDrugs).toHaveLength(1)
+      expect(drugRows()[0]).not.toContain('not plotted')
+    })
+
+    it('withdraws the note when the next drug is inside the range', async () => {
+      await loaded()
+      await add('0.0001', '2')
+      await add('500', '4.5')
+      expect(
+        screen.queryByText(/outside the plotted range, so it is not drawn/),
+      ).not.toBeInTheDocument()
+      expect(lastScene().userDrugs).toHaveLength(1)
+    })
   })
 })

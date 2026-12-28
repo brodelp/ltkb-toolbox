@@ -15,18 +15,36 @@ export interface Hover {
   anchor: { px: number; py: number }
 }
 
+/** A number as plain decimal digits. `String(1e-7)` is `"1e-7"` and
+ * `String(1e21)` is `"1e+21"`, the exponent form RO-42 rejects; a user can type
+ * either, so the digits are moved into place by hand. Anything `String` already
+ * writes without an exponent is returned as it is. */
+export function plainNumber(n: number): string {
+  const text = String(n)
+  const m = /^(-?)(\d+)(?:\.(\d+))?e([+-]\d+)$/.exec(text)
+  if (!m) return text
+  const [, sign, whole, fraction = '', exponent] = m
+  const digits = whole + fraction
+  const point = whole.length + Number(exponent) // where the decimal point falls
+  if (point <= 0) return `${sign}0.${'0'.repeat(-point)}${digits}`
+  if (point >= digits.length) {
+    return `${sign}${digits}${'0'.repeat(point - digits.length)}`
+  }
+  return `${sign}${digits.slice(0, point)}.${digits.slice(point)}`
+}
+
 /** The tooltip text, `<name>(DD=<dose> mg, logP=<logp>)` (RO-41). The values are
- * the raw ones, written by the language's own number-to-text conversion: no
- * rounding, no padding, no locale (RO-42). Anything that shows a drug's text,
+ * the raw ones, as plain decimals: no rounding, no padding, no exponent, no
+ * locale (RO-42). Anything that shows a drug's text,
  * including a keyboard route (RO-44), builds it here. */
 export function tooltipText(name: string, dose: number, logP: number): string {
-  return `${name}(DD=${dose} mg, logP=${logP})`
+  return `${name}(DD=${plainNumber(dose)} mg, logP=${plainNumber(logP)})`
 }
 
 /**
  * The hover for a pointer at (px, py), or null when no drug is found (RO-40).
  * `drawnUserIndexes` maps `findDrugAt`'s drawn-list index to the state index
- * (see `userDrugIndexes`), so the name and raw values come from the right drug.
+ * (see `drawnUserDrugs`), so the name and raw values come from the right drug.
  */
 export function hoverAt(
   t: Transform,

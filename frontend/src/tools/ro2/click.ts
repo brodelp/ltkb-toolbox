@@ -6,11 +6,17 @@
 import type { Action, UserDrug } from './reducer'
 import { findDrugAt, type BaseScene, type Transform } from './plot'
 
-/** The state index of each user drug that is drawn, in drawn order. `findDrugAt`
- * numbers the drawn list; a ring refers to the drug's place in the state, and
- * the two differ once an undrawn (out-of-range) drug precedes a drawn one. */
-export function userDrugIndexes(userDrugs: readonly UserDrug[]): number[] {
-  return userDrugs.flatMap((d, i) => (d.plotted ? [i] : []))
+/** The user drugs that are drawn, and the state index of each, in drawn order.
+ * `findDrugAt` numbers the drawn list; a ring refers to a drug's place in the
+ * state, and the two differ once an undrawn (out-of-range) drug precedes a
+ * drawn one. The page and its tests take both from here, so the filter lives
+ * in one place. */
+export function drawnUserDrugs(userDrugs: readonly UserDrug[]): {
+  drawn: UserDrug[]
+  indexes: number[]
+} {
+  const indexes = userDrugs.flatMap((d, i) => (d.plotted ? [i] : []))
+  return { drawn: indexes.map((i) => userDrugs[i]), indexes }
 }
 
 /**

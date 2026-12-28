@@ -159,6 +159,25 @@ export function SubmitButton({
   )
 }
 
+/** A secondary action in a form that does not submit it, such as RESET. */
+export function ActionButton({
+  onClick,
+  children,
+}: {
+  onClick?: () => void
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      className="usa-button usa-button--outline"
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  )
+}
+
 /** A form that is handled in the page; submitting never reloads the page. */
 export function Form({
   onSubmit,

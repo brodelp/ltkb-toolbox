@@ -7,20 +7,29 @@ import {
   type MouseEvent,
 } from 'react'
 import {
+  ActionButton,
   Form,
   NumericField,
   Page,
   PlotCanvases,
   PlotTooltip,
+  Section,
   SubmitButton,
+  TextField,
   ToggleButton,
 } from '../../layout/components'
-import { clickActions, userDrugIndexes } from './click'
+import { clickActions, drawnUserDrugs } from './click'
 import { buildRo2Data, fetchRo2Drugs, type Ro2Data } from './data'
-import { hoverAt, type Hover } from './hover'
-import type { CrosshairPosition, PlotSize, Ring, Transform } from './plot'
+import { hoverAt, tooltipText } from './hover'
+import {
+  createTransform,
+  type CrosshairPosition,
+  type PlotSize,
+  type Ring,
+  type Transform,
+} from './plot'
 import { createRenderer, type Renderer } from './renderer'
-import { initialState, reducer } from './reducer'
+import { DEFAULT_DRUG_NAME, initialState, reducer } from './reducer'
 
 /** The plot's height as a share of its width. */
 const ASPECT = 0.625
@@ -58,8 +67,10 @@ export default function Ro2Page() {
   const [data, setData] = useState<Ro2Data | null>(null)
   const [size, setSize] = useState<PlotSize | null>(null)
   const [pointer, setPointer] = useState<CrosshairPosition | null>(null)
-  // The drug under the pointer, if any: transient view state, not the model.
-  const [hover, setHover] = useState<Hover | null>(null)
+  // Where the pointer last was on the plot, for hover. The hover itself is
+  // derived from this and the current drugs, never stored: a stored hover goes
+  // stale when the drugs change under a pointer at rest (GO adds a drug).
+  const [hoverPoint, setHoverPoint] = useState<CrosshairPosition | null>(null)
 
   const containerRef = useRef<HTMLDivElement>(null)
   const baseRef = useRef<HTMLCanvasElement>(null)
@@ -116,10 +127,24 @@ export default function Ro2Page() {
   // Stable references: the renderer compares these by identity, so a new array
   // on every render would repaint the base on every pointer move (RO-10).
   const points = useMemo(() => data?.plotted ?? NO_POINTS, [data])
-  const userDrugs = useMemo(
-    () => state.userDrugs.filter((d) => d.plotted),
+  const { drawn: userDrugs, indexes: userIndexes } = useMemo(
+    () => drawnUserDrugs(state.userDrugs),
     [state.userDrugs],
   )
+
+  // The hover for the pointer at rest, recomputed when anything it reads
+  // changes: a GO under the pointer, new data or a resize.
+  const hover = useMemo(() => {
+    if (!hoverPoint || !size) return null
+    return hoverAt(
+      createTransform(size),
+      { points, userDrugs },
+      state.userDrugs,
+      userIndexes,
+      hoverPoint.px,
+      hoverPoint.py,
+    )
+  }, [hoverPoint, size, points, userDrugs, state.userDrugs, userIndexes])
 
   // The permanent rings, as the overlay draws them: a dataset ring by id, a
   // user ring by its place in the state (RO-47).
@@ -167,26 +192,14 @@ export default function Ro2Page() {
     const px = event.clientX - rect.left
     const py = event.clientY - rect.top
     // Hover works in both lock states, and a miss withdraws it (RO-40).
-    const t = rendererRef.current?.getTransform()
-    setHover(
-      t
-        ? hoverAt(
-            t,
-            { points, userDrugs },
-            state.userDrugs,
-            userDrugIndexes(state.userDrugs),
-            px,
-            py,
-          )
-        : null,
-    )
+    setHoverPoint({ px, py })
     if (locked) return // the crosshair ignores the pointer while locked (RO-28)
     setPointer({ px, py })
   }
 
   function onMouseLeave() {
     setPointer(null)
-    setHover(null) // RO-40, RO-46
+    setHoverPoint(null) // RO-40, RO-46
   }
 
   // One click, one resolution (see click.ts): the same transform the renderer
@@ -198,7 +211,7 @@ export default function Ro2Page() {
     const actions = clickActions(
       t,
       { points, userDrugs },
-      userDrugIndexes(state.userDrugs),
+      userIndexes,
       event.clientX - rect.left,
       event.clientY - rect.top,
     )
@@ -269,6 +282,59 @@ export default function Ro2Page() {
         />
         <SubmitButton disabled={false}>Set thresholds</SubmitButton>
       </Form>
+      <Form aria-label="Add a drug" onSubmit={() => dispatch({ type: 'go' })}>
+        <TextField
+          id="ro2-drug-name"
+          label="Name"
+          value={state.inputs.name}
+          onChange={(value) =>
+            dispatch({ type: 'input', field: 'name', value })
+          }
+          status="valid"
+          message={`Optional. Left empty, the drug is called ${DEFAULT_DRUG_NAME}.`}
+        />
+        <NumericField
+          id="ro2-drug-dose"
+          label="Daily dose (mg)"
+          value={state.inputs.dose}
+          onChange={(value) =>
+            dispatch({ type: 'input', field: 'dose', value })
+          }
+          status={state.messages.dose ? 'invalid' : 'valid'}
+          message={state.messages.dose ?? 'In mg, above zero.'}
+        />
+        <NumericField
+          id="ro2-drug-logp"
+          label="logP"
+          value={state.inputs.logP}
+          onChange={(value) =>
+            dispatch({ type: 'input', field: 'logP', value })
+          }
+          status={state.messages.logP ? 'invalid' : 'valid'}
+          message={state.messages.logP ?? 'Any number.'}
+        />
+        <SubmitButton disabled={false}>GO</SubmitButton>
+        {/* RESET is behaviour for task 5.7. */}
+        <ActionButton>RESET</ActionButton>
+      </Form>
+      {state.messages.note && <p role="status">{state.messages.note}</p>}
+      {state.userDrugs.length > 0 && (
+        <Section title="Your drugs">
+          {/* The region mark is words, not colour (RO-56), and is read from the
+              drug: it was fixed when the drug was added, never recomputed. */}
+          <ul aria-label="Your drugs">
+            {state.userDrugs.map((d, i) => (
+              <li key={i}>
+                {tooltipText(d.name, d.dose, d.logP)}:{' '}
+                {d.inRegion
+                  ? 'in the high-risk region'
+                  : 'outside the high-risk region'}
+                {!d.plotted && '; not plotted, outside the plotted range'}
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
     </Page>
   )
 }
