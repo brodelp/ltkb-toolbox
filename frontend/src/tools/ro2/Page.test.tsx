@@ -1760,9 +1760,35 @@ describe('the table row action (RO-71)', () => {
       { x: Math.log10(300), y: 2.5, kind: 'user' },
       { x: Math.log10(30), y: -2, kind: 'user' },
     ])
-    // a drug that is not drawn has no ring to make permanent
-    await user.click(rowButton('Far'))
+    // a drug that is not drawn has no ring to make permanent, so no action
+    expect(
+      screen.queryByRole('button', { name: /^Highlight\s?Far$/ }),
+    ).toBeNull()
     expect(lastOverlay().rings).toHaveLength(2)
+  })
+
+  it('offers no action on a row that cannot be highlighted, and says why in the row (R26, RO-60)', async () => {
+    await loaded()
+    const user = userEvent.setup()
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Far')
+    await user.type(
+      screen.getByRole('textbox', { name: 'Daily dose (mg)' }),
+      '0.0001',
+    )
+    await user.type(screen.getByRole('textbox', { name: 'logP' }), '2')
+    await user.click(screen.getByRole('button', { name: 'GO' }))
+    const far = userRows().find((r) => r.name === 'Far')!
+    // still listed, with its note (RO-60) ...
+    expect(far.region).toContain('not plotted, outside the plotted range')
+    // ... but with no control that would do nothing
+    expect(within(far.row).queryByRole('button')).toBeNull()
+    expect(
+      within(far.row).getByRole('cell', { name: /cannot be highlighted/i }),
+    ).toBeInTheDocument()
+    // the dataset drugs keep theirs
+    expect(screen.getAllByRole('button', { name: /^Highlight/ })).toHaveLength(
+      2,
+    )
   })
 
   it('clears a row ring on RESET, with the table', async () => {

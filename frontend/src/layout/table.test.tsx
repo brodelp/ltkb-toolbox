@@ -70,4 +70,24 @@ describe('DataTable', () => {
     await userEvent.setup().click(buttons[1])
     expect(onAction).toHaveBeenCalledWith('b')
   })
+
+  it('gives a row that cannot be acted on no button, and says why in text', () => {
+    render(
+      <DataTable
+        caption="Plotted drugs"
+        columns={columns}
+        rows={[
+          rows[0],
+          { ...rows[1], actionUnavailable: 'Cannot be highlighted: not drawn' },
+        ]}
+        action={{ header: 'Actions', label: 'Highlight', onAction: vi.fn() }}
+      />,
+    )
+    const buttons = screen.getAllByRole('button')
+    expect(buttons).toHaveLength(1)
+    expect(buttons[0]).toHaveAccessibleName(/^Highlight\s?Alpha$/)
+    expect(
+      screen.getByRole('cell', { name: 'Cannot be highlighted: not drawn' }),
+    ).toBeInTheDocument()
+  })
 })

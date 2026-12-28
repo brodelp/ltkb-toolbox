@@ -6,6 +6,9 @@ export type TableRow = {
   id: string
   name: string
   cells: Readonly<Record<string, string>>
+  /** When set, the row has no action: its action cell says this in text. A
+   * control that does nothing is worse than none, above all to a screen reader. */
+  actionUnavailable?: string
 }
 
 /**
@@ -51,7 +54,9 @@ export function DataTable({
               {columns.map((column) => (
                 <td key={column.key}>{row.cells[column.key]}</td>
               ))}
-              {action ? (
+              {action && row.actionUnavailable ? (
+                <td>{row.actionUnavailable}</td>
+              ) : action ? (
                 <td>
                   <button
                     type="button"

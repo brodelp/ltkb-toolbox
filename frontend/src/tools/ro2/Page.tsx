@@ -248,6 +248,11 @@ export default function Ro2Page() {
       ...state.userDrugs.map((d, i) => ({
         id: rowIdOf({ kind: 'user', index: i }),
         name: d.name,
+        // A drug outside the range has nothing drawn to ring (the reducer
+        // ignores it), so it gets no action rather than one that does nothing.
+        ...(d.plotted
+          ? {}
+          : { actionUnavailable: 'Cannot be highlighted: not plotted' }),
         cells: {
           name: d.name,
           dose: plainNumber(d.dose),
