@@ -54,6 +54,16 @@ describe('findDrugAt', () => {
     expect(findDrugAt(t, scene([a]), px, py - 10.1)).toBeNull()
   })
 
+  it('finds a point at exactly the pick distance (the bound is inclusive)', () => {
+    // A data position whose pixel is the integer (300, 200).
+    const pos = t.toData(300, 200)
+    const a = drug(1, 'no', pos.x, pos.y)
+    expect(at(a).px).toBeCloseTo(300, 9)
+    expect(findDrugAt(t, scene([a]), 300 + PICK_DISTANCE, 200)).not.toBeNull()
+    expect(findDrugAt(t, scene([a]), 300, 200 - PICK_DISTANCE)).not.toBeNull()
+    expect(findDrugAt(t, scene([a]), 300 + PICK_DISTANCE + 0.01, 200)).toBeNull()
+  })
+
   it('measures distance in screen pixels, not data units', () => {
     const a = drug(1, 'no', 1, 2)
     const { px, py } = at(a)
@@ -152,6 +162,35 @@ describe('findDrugAt', () => {
       }
     })
 
+    it('never finds an out-of-range or NaN user drug, even with the pointer on it', () => {
+      const above = { x: 0, y: 11 } // about 25 px above the grid
+      const nearEdge = { x: 0, y: 10.2 } // about 5 px above the grid
+      const right = { x: 5.9, y: 0 } // about 8 px beyond x = 5.8
+      const nan = { x: NaN, y: 0 }
+      const nanY = { x: 0, y: NaN }
+      for (const u of [above, nearEdge, right]) {
+        const p = at(u)
+        expect(findDrugAt(t, scene([], [u]), p.px, p.py)).toBeNull()
+      }
+      // Pointer just inside the grid edge, 5 px from the near-edge drug.
+      const edge = at({ x: 0, y: 10 })
+      expect(t.inGrid(edge.px, edge.py)).toBe(true)
+      expect(findDrugAt(t, scene([], [nearEdge]), edge.px, edge.py)).toBeNull()
+      const rightEdge = at({ x: 5.8, y: 0 })
+      expect(
+        findDrugAt(t, scene([], [right]), rightEdge.px, rightEdge.py),
+      ).toBeNull()
+      for (const u of [nan, nanY]) {
+        for (const [px, py] of [
+          [0, 0],
+          [t.grid.left + 5, t.grid.top + 5],
+          [t.grid.right, t.grid.bottom],
+        ]) {
+          expect(findDrugAt(t, scene([], [u]), px, py)).toBeNull()
+        }
+      }
+    })
+
     it('does find a point on the inclusive axis bound', () => {
       const edge = drug(1, 'no', -3, 0)
       const { px, py } = at(edge)
@@ -162,6 +201,8 @@ describe('findDrugAt', () => {
     })
   })
 
+  // Documents the invariant rather than testing it: threshold lines are not in
+  // the scene's candidate lists at all, so no regression could make this fail.
   it('never finds a threshold line (RO-37)', () => {
     const { px, py } = at({ x: 2, y: 3 })
     expect(findDrugAt(t, scene([]), px, py)).toBeNull()
