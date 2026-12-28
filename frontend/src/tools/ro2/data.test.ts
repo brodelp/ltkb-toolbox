@@ -10,7 +10,8 @@ import {
   Y_RANGE,
   buildRo2Data,
   classifyDili,
-  countQuadrants,
+  inRegion,
+  sides,
   type RawDrug,
 } from './data'
 
@@ -158,7 +159,61 @@ describe('buildRo2Data rules', () => {
   })
 })
 
-describe('countQuadrants', () => {
+interface QuadrantCounts {
+  upperRight: number
+  upperLeft: number
+  lowerRight: number
+  lowerLeft: number
+}
+
+/** Test helper: counts per class and quadrant, built on the shipped `sides`. */
+function countQuadrants(
+  plotted: readonly { x: number; y: number; cls: 'most' | 'no' }[],
+  thresholdDose: number,
+  thresholdLogP: number,
+): Record<'most' | 'no', QuadrantCounts> {
+  const zero = (): QuadrantCounts => ({
+    upperRight: 0,
+    upperLeft: 0,
+    lowerRight: 0,
+    lowerLeft: 0,
+  })
+  const out = { most: zero(), no: zero() }
+  for (const p of plotted) {
+    const { right, upper } = sides(p, thresholdDose, thresholdLogP)
+    const key = upper
+      ? right
+        ? 'upperRight'
+        : 'upperLeft'
+      : right
+        ? 'lowerRight'
+        : 'lowerLeft'
+    out[p.cls][key] += 1
+  }
+  return out
+}
+
+describe('inRegion', () => {
+  const at = (dose: number, logP: number) => ({
+    x: Math.log10(dose),
+    y: logP,
+  })
+  it('counts a dose exactly at the threshold as inside', () => {
+    expect(inRegion(at(100, 4), 100, 3)).toBe(true)
+  })
+  it('counts a logP exactly at the threshold as inside', () => {
+    expect(inRegion(at(1000, 3), 100, 3)).toBe(true)
+  })
+  it('is outside on the low side of either threshold', () => {
+    expect(inRegion(at(99, 4), 100, 3)).toBe(false)
+    expect(inRegion(at(1000, 2.9), 100, 3)).toBe(false)
+    expect(inRegion(at(99, 2.9), 100, 3)).toBe(false)
+  })
+  it('is inside well beyond both thresholds', () => {
+    expect(inRegion(at(5000, 8), 100, 3)).toBe(true)
+  })
+})
+describe('quadrant counts at moved thresholds', () => {
   const { plotted } = buildRo2Data([
     drug({ DOSE: 100, ALOGP: 4 }), // dose exactly at threshold: inside
     drug({ DOSE: 99, ALOGP: 4 }),
@@ -225,10 +280,12 @@ describe('the reference dataset', () => {
     const at100 = data.plotted.filter((p) => p.dose === 100)
     expect(at100).toHaveLength(21)
     for (const p of at100) expect(p.x).toBe(2)
-    // Dose 100 falls on the right-hand side of the threshold line.
-    const q = countQuadrants(at100, 100, 3)
-    const right = (c: typeof q.most) => c.upperRight + c.lowerRight
-    expect(right(q.most) + right(q.no)).toBe(21)
+    // With the logP threshold at the bottom of the axis, only the dose side matters.
+    for (const p of at100) expect(inRegion(p, 100, Y_RANGE[0])).toBe(true)
+    const inside = at100.filter((p) =>
+      inRegion(p, DEFAULT_THRESHOLD_DOSE, Y_RANGE[0]),
+    )
+    expect(inside).toHaveLength(21)
   })
 
   it('still plots the drug at exactly x = -3', () => {

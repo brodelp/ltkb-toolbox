@@ -169,55 +169,32 @@ export function buildRo2Data(drugs: readonly RawDrug[]): Ro2Data {
 }
 
 /**
- * True when a point is inside the high-risk region: at or beyond both
- * thresholds. Compared in plotted space, so the plot and the table agree
- * (design D4); `log10(100)` is exactly 2, so a dose of 100 is inside.
+ * Which side of each threshold a point is on: `right` is dose at or above the
+ * dose threshold, `upper` is logP at or above the logP threshold.
+ *
+ * This is the one comparison the region rests on. It compares in plotted
+ * space, so the plot and the table agree (design D4); `log10(100)` is exactly
+ * 2, so a dose of 100 is on the right.
  */
+export function sides(
+  p: { x: number; y: number },
+  thresholdDose: number,
+  thresholdLogP: number,
+): { right: boolean; upper: boolean } {
+  return {
+    right: p.x >= Math.log10(thresholdDose),
+    upper: p.y >= thresholdLogP,
+  }
+}
+
+/** True when a point is inside the high-risk region: right and upper. */
 export function inRegion(
   p: { x: number; y: number },
   thresholdDose: number,
   thresholdLogP: number,
 ): boolean {
-  return p.x >= Math.log10(thresholdDose) && p.y >= thresholdLogP
-}
-
-export interface QuadrantCounts {
-  upperRight: number
-  upperLeft: number
-  lowerRight: number
-  lowerLeft: number
-}
-
-/**
- * Counts plotted drugs per class and quadrant for the given thresholds.
- * Right means dose >= threshold, upper means logP >= threshold.
- */
-export function countQuadrants(
-  plotted: readonly { x: number; y: number; cls: Ro2Class }[],
-  thresholdDose: number,
-  thresholdLogP: number,
-): Record<Ro2Class, QuadrantCounts> {
-  const zero = (): QuadrantCounts => ({
-    upperRight: 0,
-    upperLeft: 0,
-    lowerRight: 0,
-    lowerLeft: 0,
-  })
-  const out = { most: zero(), no: zero() }
-  const tx = Math.log10(thresholdDose)
-  for (const p of plotted) {
-    const right = p.x >= tx
-    const upper = p.y >= thresholdLogP
-    const key = upper
-      ? right
-        ? 'upperRight'
-        : 'upperLeft'
-      : right
-        ? 'lowerRight'
-        : 'lowerLeft'
-    out[p.cls][key] += 1
-  }
-  return out
+  const { right, upper } = sides(p, thresholdDose, thresholdLogP)
+  return right && upper
 }
 
 /** Fetches the dataset from the backend. */
