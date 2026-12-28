@@ -419,3 +419,70 @@ export function drawBase(ctx: Ctx2D, t: Transform, scene: BaseScene): void {
   drawRegion(ctx, t, thresholdX, thresholdY)
   drawLegend(ctx, t)
 }
+
+/** How near the pointer must be to a point to pick it, in screen (CSS)
+ * pixels. Pixels, not data units: a data unit is a different length on each
+ * axis (RO-37). */
+export const PICK_DISTANCE = 10
+
+/** What a pick found. A user drug carries its index in `scene.userDrugs`
+ * (it has no identity of its own yet); a dataset drug is the drug itself. */
+export type HitResult =
+  | { kind: 'user'; index: number; drug: UserDrugMarker }
+  | { kind: 'dataset'; drug: PlottedDrug }
+
+/** Tie-break order when two points are equally near (RO-38): lower wins. */
+const TIE_RANK = { user: 0, no: 1, most: 2 } as const
+
+/** The drug under the pointer: the nearest drawable point within
+ * PICK_DISTANCE, over every class and the user's drugs (RO-37); null when
+ * there is none. Pure geometry: draws nothing and registers no handler.
+ * Threshold lines and the legend are not in the scene's point lists, so they
+ * can never be found. Distances are compared squared; the scan is linear on
+ * purpose (about 330 points, design D4). */
+export function findDrugAt(
+  t: Transform,
+  scene: Pick<BaseScene, 'points' | 'userDrugs'>,
+  px: number,
+  py: number,
+): HitResult | null {
+  const limit = PICK_DISTANCE * PICK_DISTANCE
+  let best: HitResult | null = null
+  let bestDist = Infinity
+  let bestRank = Infinity
+
+  // Every candidate goes through here, so a point that is not drawn (not
+  // finite, or outside the axis ranges: off the grid) can never win.
+  const consider = (
+    x: number,
+    y: number,
+    rank: number,
+    result: () => HitResult,
+  ): void => {
+    const p = t.toPixel(x, y)
+    if (!Number.isFinite(p.px) || !Number.isFinite(p.py)) return
+    if (!t.inGrid(p.px, p.py)) return
+    const d = (p.px - px) ** 2 + (p.py - py) ** 2
+    if (d > limit) return
+    if (d < bestDist || (d === bestDist && rank < bestRank)) {
+      best = result()
+      bestDist = d
+      bestRank = rank
+    }
+  }
+
+  scene.userDrugs.forEach((drug, index) =>
+    consider(drug.x, drug.y, TIE_RANK.user, () => ({
+      kind: 'user',
+      index,
+      drug,
+    })),
+  )
+  for (const drug of scene.points) {
+    consider(drug.x, drug.y, TIE_RANK[drug.cls], () => ({
+      kind: 'dataset',
+      drug,
+    }))
+  }
+  return best
+}
