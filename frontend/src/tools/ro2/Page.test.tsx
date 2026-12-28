@@ -15,6 +15,8 @@ const fake = vi.hoisted(() => ({
   sizes: [] as PlotSize[],
   destroyed: 0,
   created: 0,
+  /** When set, what the fake renderer reports as its transform. */
+  rendererTransform: null as ReturnType<typeof createTransform> | null,
 }))
 
 vi.mock('./renderer', async () => {
@@ -30,7 +32,7 @@ vi.mock('./renderer', async () => {
         },
         setScene: (s: BaseScene) => void fake.scenes.push(s),
         setOverlay: (s: OverlayScene) => void fake.overlays.push(s),
-        getTransform: () => transform,
+        getTransform: () => fake.rendererTransform ?? transform,
         destroy: () => void (fake.destroyed += 1),
       }
     },
@@ -55,6 +57,7 @@ let resolveFetch: (drugs: RawDrug[]) => void
 beforeEach(() => {
   fake.scenes.length = fake.overlays.length = fake.sizes.length = 0
   fake.destroyed = fake.created = 0
+  fake.rendererTransform = null
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
     configurable: true,
     get: () => 800,
@@ -1765,5 +1768,30 @@ describe('the table row action (RO-71)', () => {
     await user.click(rowButton('drug1'))
     await user.click(screen.getByRole('button', { name: 'RESET' }))
     expect(lastOverlay().rings).toEqual([])
+  })
+})
+
+describe('one transform for hover, click and the crosshair', () => {
+  it('derives it in the page, whatever the renderer reports', async () => {
+    const { overlay } = await loaded()
+    // A renderer whose transform has drifted from the page's size: nothing the
+    // page does with the pointer may consult it.
+    fake.rendererTransform = createTransform({
+      width: 400,
+      height: 250,
+      dpr: 1,
+    })
+    const p = T.toPixel(Math.log10(500), 4)
+    move(overlay, p.px, p.py)
+    expect(screen.getByRole('tooltip')).toHaveTextContent('drug1(DD=500')
+    fireEvent.click(overlay, { clientX: p.px, clientY: p.py })
+    fireEvent.mouseLeave(overlay) // the hover ring is not the permanent one
+    expect(lastOverlay().rings).toContainEqual({
+      x: Math.log10(500),
+      y: 4,
+      kind: 'most',
+    })
+    const at = T.toPixel(2, 3)
+    expect(lastOverlay().crosshair).toEqual({ px: at.px, py: at.py })
   })
 })

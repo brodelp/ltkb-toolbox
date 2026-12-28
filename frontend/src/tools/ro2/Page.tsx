@@ -171,19 +171,24 @@ export default function Ro2Page() {
     [state.userDrugs],
   )
 
+  // The one transform the page reads the pointer with: hover, click and the
+  // crosshair all use it, so they cannot drift apart. The renderer builds its
+  // own from the same size to draw with; the page never asks it for one.
+  const transform = useMemo(() => (size ? createTransform(size) : null), [size])
+
   // The hover for the pointer at rest, recomputed when anything it reads
   // changes: a GO under the pointer, new data or a resize.
   const hover = useMemo(() => {
-    if (!hoverPoint || !size) return null
+    if (!hoverPoint || !transform) return null
     return hoverAt(
-      createTransform(size),
+      transform,
       { points, userDrugs },
       state.userDrugs,
       userIndexes,
       hoverPoint.px,
       hoverPoint.py,
     )
-  }, [hoverPoint, size, points, userDrugs, state.userDrugs, userIndexes])
+  }, [hoverPoint, transform, points, userDrugs, state.userDrugs, userIndexes])
 
   // The permanent rings, as the overlay draws them: a dataset ring by id, a
   // user ring by its place in the state (RO-47).
@@ -265,16 +270,32 @@ export default function Ro2Page() {
   // The overlay layer: the crosshair, derived from the lock state.
   useEffect(() => {
     const renderer = rendererRef.current
-    const t = renderer?.getTransform()
     if (!renderer || !size) return
     renderer.setOverlay({
-      crosshair: t
-        ? crosshairAt(t, loaded, locked, thresholdX, thresholdY, pointer)
+      crosshair: transform
+        ? crosshairAt(
+            transform,
+            loaded,
+            locked,
+            thresholdX,
+            thresholdY,
+            pointer,
+          )
         : null,
       // The hover ring is added to the permanent ones, never in place of them.
       rings: hover ? [...rings, hover.ring] : rings,
     })
-  }, [size, loaded, locked, thresholdX, thresholdY, pointer, rings, hover])
+  }, [
+    size,
+    transform,
+    loaded,
+    locked,
+    thresholdX,
+    thresholdY,
+    pointer,
+    rings,
+    hover,
+  ])
 
   function onMouseMove(event: MouseEvent<HTMLCanvasElement>) {
     const rect = event.currentTarget.getBoundingClientRect()
@@ -291,14 +312,13 @@ export default function Ro2Page() {
     setHoverPoint(null) // RO-40, RO-46
   }
 
-  // One click, one resolution (see click.ts): the same transform the renderer
-  // draws with turns the pointer into data space and tests the grid.
+  // One click, one resolution (see click.ts): the page's one transform
+  // turns the pointer into data space and tests the grid.
   function onClick(event: MouseEvent<HTMLCanvasElement>) {
-    const t = rendererRef.current?.getTransform()
-    if (!t) return
+    if (!transform) return
     const rect = event.currentTarget.getBoundingClientRect()
     const actions = clickActions(
-      t,
+      transform,
       { points, userDrugs },
       userIndexes,
       event.clientX - rect.left,
