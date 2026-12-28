@@ -89,6 +89,8 @@ docker compose restart toolbox
 
 The app reads data once at start, so a replaced dataset only shows after a restart. If a declared file is missing, the app logs which dataset it is, `/api/health` answers 503, and the tool shows a plain message in place of its page.
 
+The RO2 dataset (`data/ro2.json`) is declared with the date `unknown`. The export date is not recorded anywhere, and a guessed date would look authoritative to every visitor, so the real one is pending from whoever maintains the source export. When the data is replaced, supply it by editing the `date` field of the `ro2` entry in `data/manifest.json`.
+
 ## Continuous integration
 
 CI runs on GitHub Actions. The workflow is [`.github/workflows/ci.yml`](.github/workflows/ci.yml). It only calls a script in [`ci/`](ci), so the same steps can be run locally. The scripts build from the same pinned base images and read the `uv` version from [`.env`](.env), so CI uses the same versions as development and production.
