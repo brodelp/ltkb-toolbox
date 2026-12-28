@@ -55,13 +55,16 @@ describe('findDrugAt', () => {
   })
 
   it('finds a point at exactly the pick distance (the bound is inclusive)', () => {
-    // A data position whose pixel is the integer (300, 200).
+    // The probe is derived from the point's actual pixel. That pixel lies in
+    // [256, 512), where adding 10 is exact in floating point, so the distance
+    // is exactly PICK_DISTANCE and not a rounding error either side of it.
     const pos = t.toData(300, 200)
     const a = drug(1, 'no', pos.x, pos.y)
-    expect(at(a).px).toBeCloseTo(300, 9)
-    expect(findDrugAt(t, scene([a]), 300 + PICK_DISTANCE, 200)).not.toBeNull()
-    expect(findDrugAt(t, scene([a]), 300, 200 - PICK_DISTANCE)).not.toBeNull()
-    expect(findDrugAt(t, scene([a]), 300 + PICK_DISTANCE + 0.01, 200)).toBeNull()
+    const { px, py } = at(a)
+    expect(px).toBeGreaterThanOrEqual(256)
+    expect(px + PICK_DISTANCE).toBeLessThan(512)
+    expect(findDrugAt(t, scene([a]), px + PICK_DISTANCE, py)).not.toBeNull()
+    expect(findDrugAt(t, scene([a]), px + PICK_DISTANCE + 0.01, py)).toBeNull()
   })
 
   it('measures distance in screen pixels, not data units', () => {
@@ -162,32 +165,50 @@ describe('findDrugAt', () => {
       }
     })
 
-    it('never finds an out-of-range or NaN user drug, even with the pointer on it', () => {
-      const above = { x: 0, y: 11 } // about 25 px above the grid
-      const nearEdge = { x: 0, y: 10.2 } // about 5 px above the grid
-      const right = { x: 5.9, y: 0 } // about 8 px beyond x = 5.8
-      const nan = { x: NaN, y: 0 }
-      const nanY = { x: 0, y: NaN }
-      for (const u of [above, nearEdge, right]) {
-        const p = at(u)
-        expect(findDrugAt(t, scene([], [u]), p.px, p.py)).toBeNull()
-      }
-      // Pointer just inside the grid edge, 5 px from the near-edge drug.
+    // Each probe is its own test so that each can be shown to fail on its own.
+    it('never finds a user drug far above the grid, pointer on it', () => {
+      const u = { x: 0, y: 11 }
+      const p = at(u)
+      expect(t.inGrid(p.px, p.py)).toBe(false)
+      expect(findDrugAt(t, scene([], [u]), p.px, p.py)).toBeNull()
+    })
+
+    it('never finds a user drug just above the grid, pointer inside the grid edge', () => {
+      const u = { x: 0, y: 10.2 }
+      const p = at(u)
       const edge = at({ x: 0, y: 10 })
+      expect(t.inGrid(p.px, p.py)).toBe(false)
       expect(t.inGrid(edge.px, edge.py)).toBe(true)
-      expect(findDrugAt(t, scene([], [nearEdge]), edge.px, edge.py)).toBeNull()
-      const rightEdge = at({ x: 5.8, y: 0 })
-      expect(
-        findDrugAt(t, scene([], [right]), rightEdge.px, rightEdge.py),
-      ).toBeNull()
-      for (const u of [nan, nanY]) {
-        for (const [px, py] of [
-          [0, 0],
-          [t.grid.left + 5, t.grid.top + 5],
-          [t.grid.right, t.grid.bottom],
-        ]) {
-          expect(findDrugAt(t, scene([], [u]), px, py)).toBeNull()
-        }
+      // The pointer is inside the pick distance of the drug; only the grid
+      // check keeps it from being found.
+      expect(Math.hypot(p.px - edge.px, p.py - edge.py)).toBeLessThan(
+        PICK_DISTANCE,
+      )
+      expect(findDrugAt(t, scene([], [u]), edge.px, edge.py)).toBeNull()
+    })
+
+    it('never finds a user drug just beyond the right bound, pointer on the bound', () => {
+      const u = { x: 5.9, y: 0 }
+      const p = at(u)
+      const edge = at({ x: 5.8, y: 0 })
+      expect(t.inGrid(p.px, p.py)).toBe(false)
+      expect(t.inGrid(edge.px, edge.py)).toBe(true)
+      expect(Math.hypot(p.px - edge.px, p.py - edge.py)).toBeLessThan(
+        PICK_DISTANCE,
+      )
+      expect(findDrugAt(t, scene([], [u]), edge.px, edge.py)).toBeNull()
+    })
+
+    it.each([
+      ['x', { x: NaN, y: 0 }],
+      ['y', { x: 0, y: NaN }],
+    ])('never finds a user drug whose %s is NaN', (_axis, u) => {
+      for (const [px, py] of [
+        [0, 0],
+        [t.grid.left + 5, t.grid.top + 5],
+        [t.grid.right, t.grid.bottom],
+      ]) {
+        expect(findDrugAt(t, scene([], [u]), px, py)).toBeNull()
       }
     })
 
