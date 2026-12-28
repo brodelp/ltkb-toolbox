@@ -1,4 +1,12 @@
-import type { MouseEventHandler, ReactNode, Ref } from 'react'
+import {
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  type MouseEventHandler,
+  type ReactNode,
+  type Ref,
+} from 'react'
+import { placeTooltip } from './placement'
 
 /**
  * A button that is on or off. The state is carried by `aria-pressed`; the
@@ -41,6 +49,7 @@ export function PlotCanvases({
   onMouseMove,
   onMouseLeave,
   onClick,
+  children,
 }: {
   containerRef: Ref<HTMLDivElement>
   baseRef: Ref<HTMLCanvasElement>
@@ -53,6 +62,8 @@ export function PlotCanvases({
   onMouseLeave: MouseEventHandler<HTMLCanvasElement>
   /** A click on the plot; the overlay is the canvas on top, so it receives it. */
   onClick?: MouseEventHandler<HTMLCanvasElement>
+  /** Laid over the plot, e.g. a `PlotTooltip`. */
+  children?: ReactNode
 }) {
   const pixelWidth = Math.round(width * dpr)
   const pixelHeight = Math.round(height * dpr)
@@ -77,6 +88,49 @@ export function PlotCanvases({
         onMouseLeave={onMouseLeave}
         onClick={onClick}
       />
+      {children}
+    </div>
+  )
+}
+
+/**
+ * A tooltip over the plot. It is real text in the page, not canvas drawing, so
+ * assistive technology can reach it; whoever shows it (pointer or keyboard)
+ * passes the text and the data point's pixel position. It never takes the
+ * pointer, so it cannot end its own hover. It is measured after render and
+ * placed before paint.
+ */
+export function PlotTooltip({
+  anchor,
+  boundsWidth,
+  boundsHeight,
+  children,
+}: {
+  anchor: { px: number; py: number }
+  boundsWidth: number
+  boundsHeight: number
+  children: string
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const { left, top } = placeTooltip(
+      anchor,
+      { width: el.offsetWidth, height: el.offsetHeight },
+      { width: boundsWidth, height: boundsHeight },
+    )
+    el.style.left = `${left}px`
+    el.style.top = `${top}px`
+    el.style.pointerEvents = 'none'
+  }, [anchor, boundsWidth, boundsHeight, children])
+  return (
+    <div
+      ref={ref}
+      role="tooltip"
+      className="position-absolute bg-base-darkest text-white font-sans-2xs padding-05 radius-md text-no-wrap"
+    >
+      {children}
     </div>
   )
 }
@@ -103,16 +157,18 @@ function CssSizedCanvas({
   onMouseLeave?: MouseEventHandler<HTMLCanvasElement>
   onClick?: MouseEventHandler<HTMLCanvasElement>
 }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  // Forward the element to the page's ref once, instead of on every render.
+  useImperativeHandle(canvasRef, () => ref.current as HTMLCanvasElement, [])
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    el.style.width = `${width}px`
+    el.style.height = `${height}px`
+  }, [width, height])
   return (
     <canvas
-      ref={(el) => {
-        if (el) {
-          el.style.width = `${width}px`
-          el.style.height = `${height}px`
-        }
-        if (typeof canvasRef === 'function') return canvasRef(el)
-        if (canvasRef) canvasRef.current = el
-      }}
+      ref={ref}
       className={className}
       width={pixelWidth}
       height={pixelHeight}

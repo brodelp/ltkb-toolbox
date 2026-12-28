@@ -81,9 +81,9 @@ afterEach(() => {
 const lastScene = () => fake.scenes[fake.scenes.length - 1]
 const lastOverlay = () => fake.overlays[fake.overlays.length - 1]
 
-async function loaded() {
+async function loaded(drugs: RawDrug[] = DRUGS) {
   const utils = render(<Ro2Page />)
-  await act(async () => resolveFetch(DRUGS))
+  await act(async () => resolveFetch(drugs))
   const canvases = utils.container.querySelectorAll('canvas')
   return { ...utils, base: canvases[0], overlay: canvases[1] }
 }
@@ -326,5 +326,147 @@ describe('clicking the plot (RO-32 to RO-35, RO-47)', () => {
     click(overlay, p.px, p.py)
     expect(fake.scenes.length).toBe(count)
     expect(lastScene()).toBe(scene)
+  })
+})
+
+describe('hovering the plot (RO-39 to RO-43, RO-45, RO-46)', () => {
+  const named = (id: number, name: string, dose: number, logP: number) => ({
+    ...raw(id, dose, logP),
+    Name: name,
+  })
+  const MITOTANE = named(10, 'mitotane', 10000, 5.745)
+  const LOW = named(11, 'lowdrug', 0.001, -8.67)
+  const EDGE = named(12, 'edgedrug', 630957, 9) // log10 about 5.8: the right edge
+  const HOVER_DRUGS = [...DRUGS, MITOTANE, LOW, EDGE]
+  const at = (r: RawDrug) => T.toPixel(Math.log10(r.DOSE), r.ALOGP)
+  const ringsNow = () => lastOverlay().rings
+  const tooltip = () => screen.queryByRole('tooltip')
+
+  it('shows the ring and the tooltip for a drug within the pick distance (RO-39)', async () => {
+    const { overlay } = await loaded(HOVER_DRUGS)
+    const p = at(MITOTANE)
+    move(overlay, p.px + 3, p.py - 4)
+    expect(tooltip()).toHaveTextContent('mitotane(DD=10000 mg, logP=5.745)')
+    expect(ringsNow()).toEqual([{ x: 4, y: 5.745, kind: 'most' }])
+  })
+
+  it('writes the tooltip text with no space before the parenthesis and the raw values (RO-41, RO-42)', async () => {
+    const { overlay } = await loaded(HOVER_DRUGS)
+    const low = at(LOW)
+    move(overlay, low.px, low.py)
+    expect(tooltip()?.textContent).toBe('lowdrug(DD=0.001 mg, logP=-8.67)')
+    const p = at(MITOTANE)
+    move(overlay, p.px, p.py)
+    expect(tooltip()?.textContent).toBe('mitotane(DD=10000 mg, logP=5.745)')
+  })
+
+  it('withdraws the tooltip and the ring when no drug is found (RO-40)', async () => {
+    const { overlay } = await loaded(HOVER_DRUGS)
+    const p = at(MITOTANE)
+    move(overlay, p.px, p.py)
+    expect(tooltip()).toBeInTheDocument()
+    move(overlay, p.px + 40, p.py + 40)
+    expect(tooltip()).not.toBeInTheDocument()
+    expect(ringsNow()).toEqual([])
+  })
+
+  it('withdraws both when the pointer leaves the plot (RO-40, RO-46)', async () => {
+    const { overlay } = await loaded(HOVER_DRUGS)
+    const p = at(MITOTANE)
+    move(overlay, p.px, p.py)
+    fireEvent.mouseLeave(overlay)
+    expect(tooltip()).not.toBeInTheDocument()
+    expect(ringsNow()).toEqual([])
+  })
+
+  it('withdraws the hover ring but keeps a permanent one on the same drug (RO-46, RO-47)', async () => {
+    const { overlay } = await loaded(HOVER_DRUGS)
+    const p = at(MITOTANE)
+    fireEvent.click(overlay, { clientX: p.px, clientY: p.py })
+    move(overlay, p.px, p.py)
+    expect(ringsNow()).toHaveLength(2)
+    fireEvent.mouseLeave(overlay)
+    expect(ringsNow()).toEqual([{ x: 4, y: 5.745, kind: 'most' }])
+  })
+
+  it('adds the hover ring after the permanent rings, dropping none (RO-45)', async () => {
+    const { overlay } = await loaded(HOVER_DRUGS)
+    const a = at(DRUGS[0])
+    fireEvent.click(overlay, { clientX: a.px, clientY: a.py })
+    const p = at(MITOTANE)
+    move(overlay, p.px, p.py)
+    expect(ringsNow()).toEqual([
+      { x: Math.log10(500), y: 4, kind: 'most' },
+      { x: 4, y: 5.745, kind: 'most' },
+    ])
+  })
+
+  it('works while the crosshair is locked, without moving it (RO-28)', async () => {
+    const { overlay } = await loaded(HOVER_DRUGS)
+    const cross = lastOverlay().crosshair
+    const p = at(MITOTANE)
+    move(overlay, p.px, p.py)
+    expect(tooltip()).toBeInTheDocument()
+    expect(lastOverlay().crosshair).toEqual(cross)
+  })
+
+  it('does not repaint the base layer for a hover', async () => {
+    const { overlay } = await loaded(HOVER_DRUGS)
+    const count = fake.scenes.length
+    const p = at(MITOTANE)
+    move(overlay, p.px, p.py)
+    expect(fake.scenes.length).toBe(count)
+  })
+
+  describe('placement (RO-43)', () => {
+    const SIZE = { w: 150, h: 20 }
+    beforeEach(() => {
+      Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+        configurable: true,
+        get: () => SIZE.w,
+      })
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+        configurable: true,
+        get: () => SIZE.h,
+      })
+    })
+    afterEach(() => {
+      Reflect.deleteProperty(HTMLElement.prototype, 'offsetWidth')
+      Reflect.deleteProperty(HTMLElement.prototype, 'offsetHeight')
+    })
+    const box = () => {
+      const el = tooltip()!
+      return { left: parseFloat(el.style.left), top: parseFloat(el.style.top) }
+    }
+
+    it('sits beside the data point, not the pointer', async () => {
+      const { overlay } = await loaded(HOVER_DRUGS)
+      const p = at(MITOTANE)
+      move(overlay, p.px + 6, p.py + 6)
+      const { left, top } = box()
+      expect(left).toBeGreaterThan(p.px)
+      expect(left).toBeLessThan(p.px + 20)
+      expect(top + SIZE.h / 2).toBeCloseTo(p.py, 9)
+    })
+
+    it('flips to the left of a point at the right edge and stays inside the plot', async () => {
+      const { overlay } = await loaded(HOVER_DRUGS)
+      const p = at(EDGE)
+      expect(p.px).toBeGreaterThan(800 - SIZE.w) // would overflow on the right
+      move(overlay, p.px, p.py)
+      const { left } = box()
+      expect(left + SIZE.w).toBeLessThanOrEqual(p.px)
+      expect(left).toBeGreaterThanOrEqual(0)
+    })
+
+    it('stays inside the plot at the left and top edges', async () => {
+      const { overlay } = await loaded(HOVER_DRUGS)
+      const p = at(LOW)
+      move(overlay, p.px, p.py)
+      const { left, top } = box()
+      expect(left).toBeGreaterThanOrEqual(0)
+      expect(top).toBeGreaterThanOrEqual(0)
+      expect(top + SIZE.h).toBeLessThanOrEqual(500)
+    })
   })
 })

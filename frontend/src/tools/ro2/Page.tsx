@@ -6,9 +6,15 @@ import {
   useState,
   type MouseEvent,
 } from 'react'
-import { Page, PlotCanvases, ToggleButton } from '../../layout/components'
+import {
+  Page,
+  PlotCanvases,
+  PlotTooltip,
+  ToggleButton,
+} from '../../layout/components'
 import { clickActions, userDrugIndexes } from './click'
 import { buildRo2Data, fetchRo2Drugs, type Ro2Data } from './data'
+import { hoverAt, type Hover } from './hover'
 import type { CrosshairPosition, PlotSize, Ring, Transform } from './plot'
 import { createRenderer, type Renderer } from './renderer'
 import { initialState, reducer } from './reducer'
@@ -49,6 +55,8 @@ export default function Ro2Page() {
   const [data, setData] = useState<Ro2Data | null>(null)
   const [size, setSize] = useState<PlotSize | null>(null)
   const [pointer, setPointer] = useState<CrosshairPosition | null>(null)
+  // The drug under the pointer, if any: transient view state, not the model.
+  const [hover, setHover] = useState<Hover | null>(null)
 
   const containerRef = useRef<HTMLDivElement>(null)
   const baseRef = useRef<HTMLCanvasElement>(null)
@@ -146,17 +154,36 @@ export default function Ro2Page() {
       crosshair: t
         ? crosshairAt(t, loaded, locked, thresholdX, thresholdY, pointer)
         : null,
-      rings,
+      // The hover ring is added to the permanent ones, never in place of them.
+      rings: hover ? [...rings, hover.ring] : rings,
     })
-  }, [size, loaded, locked, thresholdX, thresholdY, pointer, rings])
+  }, [size, loaded, locked, thresholdX, thresholdY, pointer, rings, hover])
 
   function onMouseMove(event: MouseEvent<HTMLCanvasElement>) {
-    if (locked) return // the pointer is ignored while locked (RO-28)
     const rect = event.currentTarget.getBoundingClientRect()
-    setPointer({
-      px: event.clientX - rect.left,
-      py: event.clientY - rect.top,
-    })
+    const px = event.clientX - rect.left
+    const py = event.clientY - rect.top
+    // Hover works in both lock states, and a miss withdraws it (RO-40).
+    const t = rendererRef.current?.getTransform()
+    setHover(
+      t
+        ? hoverAt(
+            t,
+            { points, userDrugs },
+            state.userDrugs,
+            userDrugIndexes(state.userDrugs),
+            px,
+            py,
+          )
+        : null,
+    )
+    if (locked) return // the crosshair ignores the pointer while locked (RO-28)
+    setPointer({ px, py })
+  }
+
+  function onMouseLeave() {
+    setPointer(null)
+    setHover(null) // RO-40, RO-46
   }
 
   // One click, one resolution (see click.ts): the same transform the renderer
@@ -192,9 +219,19 @@ export default function Ro2Page() {
         height={size?.height ?? 0}
         dpr={size?.dpr ?? 1}
         onMouseMove={onMouseMove}
-        onMouseLeave={() => setPointer(null)}
+        onMouseLeave={onMouseLeave}
         onClick={onClick}
-      />
+      >
+        {hover && size && (
+          <PlotTooltip
+            anchor={hover.anchor}
+            boundsWidth={size.width}
+            boundsHeight={size.height}
+          >
+            {hover.text}
+          </PlotTooltip>
+        )}
+      </PlotCanvases>
     </Page>
   )
 }

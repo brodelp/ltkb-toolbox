@@ -45,4 +45,4 @@ export function Section({
   )
 }
 
-export { PlotCanvases, ToggleButton } from './plot'
+export { PlotCanvases, PlotTooltip, ToggleButton } from './plot'
