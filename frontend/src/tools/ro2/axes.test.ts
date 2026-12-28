@@ -303,7 +303,12 @@ describe('drawing is real, not just geometry', () => {
 describe('drawBase layer order', () => {
   it('draws grid, then the two dashed threshold lines, then the axes (RO-09)', () => {
     const { ctx, calls } = createStubContext()
-    drawBase(ctx, t, 2, 3)
+    drawBase(ctx, t, {
+      thresholdX: 2,
+      thresholdY: 3,
+      points: [],
+      userDrugs: [],
+    })
     expect(calls[0]).toEqual({
       op: 'set',
       name: 'strokeStyle',

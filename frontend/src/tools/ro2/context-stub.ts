@@ -30,6 +30,7 @@ const MEMBERS: Record<keyof Ctx2D, 'method' | 'prop'> = {
   beginPath: 'method',
   moveTo: 'method',
   lineTo: 'method',
+  closePath: 'method',
   arc: 'method',
   rect: 'method',
   stroke: 'method',

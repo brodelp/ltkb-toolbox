@@ -1,7 +1,7 @@
 // The RO2 plot: coordinate transform and the narrow drawing interface.
 // Pure TypeScript, no React. Everything is drawn through `Ctx2D`, never a
 // CanvasRenderingContext2D directly (jsdom has no 2D context; design D2).
-import { X_RANGE, Y_RANGE } from './data'
+import { X_RANGE, Y_RANGE, type PlottedDrug, type Ro2Class } from './data'
 
 /** The smallest slice of the canvas 2D API the plot draws with. A real
  * CanvasRenderingContext2D satisfies it as is; tests pass `context-stub.ts`.
@@ -28,6 +28,7 @@ export interface Ctx2D {
   beginPath(): void
   moveTo(x: number, y: number): void
   lineTo(x: number, y: number): void
+  closePath(): void
   arc(x: number, y: number, r: number, start: number, end: number): void
   rect(x: number, y: number, w: number, h: number): void
   stroke(): void
@@ -277,24 +278,144 @@ export function drawRegion(
   ctx.restore()
 }
 
-/** The base canvas in RO-09's order, bottom to top: grid, threshold lines,
- * (axes), [Most-DILI points, No-DILI points, user drugs: task 4.5 slots in
- * here], high-risk region, then the legend (last, so the region never tints it).
- * The region goes above the points, not beside the
- * threshold lines. Thresholds are in plotted space (x = log10 dose, logP).
- * The caller clears the canvas and sets the dpr transform first; this function
- * does neither. */
-export function drawBase(
+export type MarkerShape = 'circle' | 'square' | 'diamond'
+
+/** Class is told by shape as well as colour (RO-20): Most-DILI is a circle,
+ * No-DILI a square. A user drug is a diamond, distinct from both (RO-57). */
+export const CLASS_SHAPE: Record<Ro2Class, MarkerShape> = {
+  most: 'circle',
+  no: 'square',
+}
+const USER_SHAPE: MarkerShape = 'diamond'
+const CLASS_COLOR: Record<Ro2Class, string> = {
+  most: '#b2222a',
+  no: '#0b5cad',
+}
+const USER_COLOR = '#f2b01e'
+/** A contrasting outline round every marker, so two nearly coincident points
+ * show as two (RO-21). */
+const MARKER_OUTLINE = '#ffffff'
+const MARKER_OUTLINE_WIDTH = 1.5
+const MARKER_RADIUS = 5
+
+/** The legend entries, top to bottom (RO-22). Single source of truth: the
+ * canvas and the page's text description both read this. */
+export const LEGEND_ENTRIES: readonly { cls: Ro2Class; label: string }[] = [
+  { cls: 'most', label: 'Most-DILI Concern' },
+  { cls: 'no', label: 'No-DILI Concern' },
+]
+const LEGEND_FONT = '13px sans-serif'
+const LEGEND_INSET = 12
+const LEGEND_ROW = 22
+const LEGEND_TEXT_GAP = 14
+
+/** A drug the user added: plotted-space position only; task 5.6 may add more. */
+export interface UserDrugMarker {
+  x: number
+  y: number
+}
+
+/** One filled marker with its outline. Callers wrap it in save/restore. */
+function drawMarker(
+  ctx: Ctx2D,
+  shape: MarkerShape,
+  cx: number,
+  cy: number,
+  color: string,
+): void {
+  const r = MARKER_RADIUS
+  ctx.beginPath()
+  if (shape === 'circle') {
+    ctx.arc(cx, cy, r, 0, Math.PI * 2)
+  } else if (shape === 'square') {
+    ctx.rect(cx - r, cy - r, 2 * r, 2 * r)
+  } else {
+    ctx.moveTo(cx, cy - r - 1)
+    ctx.lineTo(cx + r + 1, cy)
+    ctx.lineTo(cx, cy + r + 1)
+    ctx.lineTo(cx - r - 1, cy)
+    ctx.closePath()
+  }
+  ctx.fillStyle = color
+  ctx.fill()
+  ctx.strokeStyle = MARKER_OUTLINE
+  ctx.lineWidth = MARKER_OUTLINE_WIDTH
+  ctx.stroke()
+}
+
+/** One class's points, as separate markers: no line is ever drawn between
+ * drugs (RO-19). Layer: Most-DILI first, then No-DILI (RO-09). */
+export function drawClassPoints(
   ctx: Ctx2D,
   t: Transform,
-  thresholdX: number,
-  thresholdY: number,
+  points: readonly PlottedDrug[],
+  cls: Ro2Class,
 ): void {
+  ctx.save()
+  for (const p of points) {
+    if (p.cls !== cls) continue
+    const { px, py } = t.toPixel(p.x, p.y)
+    drawMarker(ctx, CLASS_SHAPE[cls], px, py, CLASS_COLOR[cls])
+  }
+  ctx.restore()
+}
+
+/** The user's drugs, above both dataset classes. Not in the legend (RO-57). */
+export function drawUserDrugs(
+  ctx: Ctx2D,
+  t: Transform,
+  userDrugs: readonly UserDrugMarker[],
+): void {
+  ctx.save()
+  for (const d of userDrugs) {
+    const { px, py } = t.toPixel(d.x, d.y)
+    drawMarker(ctx, USER_SHAPE, px, py, USER_COLOR)
+  }
+  ctx.restore()
+}
+
+/** The legend: one column inside the grid's top-left corner, Most-DILI above
+ * No-DILI, each with its class marker (RO-22). Drawn with no background so it
+ * hides nothing, and inert: no handler, no hit target (RO-23). */
+export function drawLegend(ctx: Ctx2D, t: Transform): void {
+  const { left, top } = t.grid
+  ctx.save()
+  ctx.font = LEGEND_FONT
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  LEGEND_ENTRIES.forEach(({ cls, label }, i) => {
+    const cy = top + LEGEND_INSET + i * LEGEND_ROW
+    const cx = left + LEGEND_INSET
+    drawMarker(ctx, CLASS_SHAPE[cls], cx, cy, CLASS_COLOR[cls])
+    ctx.fillStyle = TEXT_COLOR
+    ctx.fillText(label, cx + MARKER_RADIUS + LEGEND_TEXT_GAP, cy)
+  })
+  ctx.restore()
+}
+
+export interface BaseScene {
+  /** Thresholds in plotted space (x = log10 dose, logP). */
+  thresholdX: number
+  thresholdY: number
+  /** The plotted dataset drugs, any order; drawn grouped by class. */
+  points: readonly PlottedDrug[]
+  userDrugs: readonly UserDrugMarker[]
+}
+
+/** The base canvas, bottom to top, in RO-09's order: grid, threshold lines,
+ * (axes), Most-DILI points, No-DILI points, user drugs, high-risk region, then
+ * the legend (last: frame, not data, and the translucent region must not tint
+ * it). The crosshair and highlight rings belong to the overlay canvas, above
+ * all of this, and are never drawn here. The caller clears the canvas and sets
+ * the dpr transform first; this function does neither. */
+export function drawBase(ctx: Ctx2D, t: Transform, scene: BaseScene): void {
+  const { thresholdX, thresholdY, points, userDrugs } = scene
   drawGrid(ctx, t)
   drawThresholdLines(ctx, t, thresholdX, thresholdY)
   drawAxes(ctx, t)
-  // Seam: the points and user drugs (task 4.5) are drawn here, under the region.
+  drawClassPoints(ctx, t, points, 'most')
+  drawClassPoints(ctx, t, points, 'no')
+  drawUserDrugs(ctx, t, userDrugs)
   drawRegion(ctx, t, thresholdX, thresholdY)
-  // The legend goes after the region, last on this canvas (RO-23): it must not
-  // be tinted by the translucent region.
+  drawLegend(ctx, t)
 }

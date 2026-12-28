@@ -125,7 +125,12 @@ describe('drawRegion', () => {
 describe('drawBase layer order (RO-09)', () => {
   it('draws the threshold lines straight after the grid, before the axes', () => {
     const { ctx, calls } = createStubContext()
-    drawBase(ctx, t, DEFAULT_X, DEFAULT_Y)
+    drawBase(ctx, t, {
+      thresholdX: DEFAULT_X,
+      thresholdY: DEFAULT_Y,
+      points: [],
+      userDrugs: [],
+    })
     const g = createStubContext()
     drawGrid(g.ctx, t)
     const dash = calls.findIndex((c) => c.op === 'setLineDash')
@@ -134,12 +139,40 @@ describe('drawBase layer order (RO-09)', () => {
     expect(calls[g.calls.length].op).toBe('save')
   })
 
-  it('draws the region last of all, after the axes', () => {
+  it('draws the region after the points and before the legend, which is last (RO-09, RO-23)', () => {
     const { ctx, calls } = createStubContext()
-    drawBase(ctx, t, DEFAULT_X, DEFAULT_Y)
-    const fillRectAt = calls.findIndex((c) => c.op === 'fillRect')
-    const lastText = calls.map((c) => c.op).lastIndexOf('fillText')
-    expect(fillRectAt).toBeGreaterThan(lastText)
+    const mostPoint = {
+      id: 1,
+      ltkbId: 'LT1',
+      name: 'm',
+      cls: 'most' as const,
+      dose: 10,
+      logP: 5,
+      x: 1,
+      y: 5,
+    }
+    drawBase(ctx, t, {
+      thresholdX: DEFAULT_X,
+      thresholdY: DEFAULT_Y,
+      points: [mostPoint],
+      userDrugs: [{ x: 3, y: 6 }],
+    })
+    const ops = calls.map((c) => c.op)
+    const region = ops.indexOf('fillRect')
     expect(calls.filter((c) => c.op === 'fillRect')).toHaveLength(1)
+    // Everything drawn as data (every fill of a marker, bar the legend's two) is before the region.
+    const fills = ops.flatMap((o, i) => (o === 'fill' ? [i] : []))
+    expect(fills).toHaveLength(4) // point, user drug, two legend markers
+    expect(fills[0]).toBeLessThan(region)
+    expect(fills[1]).toBeLessThan(region)
+    expect(fills[2]).toBeGreaterThan(region)
+    expect(fills[3]).toBeGreaterThan(region)
+    // After the region only the legend is drawn: its two labels are the last text.
+    const texts = calls.flatMap((c, i) => (c.op === 'fillText' ? [i] : []))
+    const after = texts.filter((i) => i > region).map((i) => calls[i].args[0])
+    expect(after).toEqual(['Most-DILI Concern', 'No-DILI Concern'])
+    // The axes' text is all before the region.
+    expect(texts.filter((i) => i < region)).toHaveLength(texts.length - 2)
+    expect(ops.lastIndexOf('fillText')).toBeGreaterThan(region)
   })
 })
