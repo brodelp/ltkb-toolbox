@@ -25,8 +25,10 @@ class Drug(BaseModel):
     Name: str
     DOSE: int | float
     ALOGP: int | float
-    vDILI: str
-    RM: str
+    # Optional: a drug without a DILI class is not classified, and the tool
+    # ignores it (RO-04). One such record must not fail the whole file.
+    vDILI: str | None = None
+    RM: str | None = None
 
 
 class Ro2Dataset(BaseModel):

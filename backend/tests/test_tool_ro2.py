@@ -79,3 +79,29 @@ def test_malformed_file_fails_health_without_a_stack_trace(
 def test_the_shipped_dataset_fits_the_model() -> None:
     data_dir = Path(__file__).resolve().parents[2] / "data"
     assert len(load_ro2(data_dir).Drugs) == 504
+
+
+def test_a_drug_without_a_dili_class_is_served_and_does_not_fail_the_file(
+    make_data_dir: Callable[..., Path], client_for: Callable[..., TestClient]
+) -> None:
+    """RO-04: an unclassifiable drug is ignored by the tool, not fatal to it."""
+    unclassified = {k: v for k, v in DRUGS[0].items() if k not in ("vDILI", "RM")}
+    unclassified["LTKBID"] = 803
+    client = ro2_client(make_data_dir, client_for, json.dumps({"Drugs": [*DRUGS, unclassified]}))
+    assert client.get("/api/health").status_code == 200
+    response = client.get("/api/ro2/drugs")
+    assert response.status_code == 200
+    served = response.json()["Drugs"]
+    assert served[:2] == DRUGS
+    assert [d["LTKBID"] for d in served] == [801, 802, 803]
+    assert served[2]["vDILI"] is None
+
+
+def test_a_record_missing_a_load_bearing_field_still_fails_the_file(
+    make_data_dir: Callable[..., Path], client_for: Callable[..., TestClient]
+) -> None:
+    """Only the class is optional: a record with no dose is a malformed file."""
+    no_dose = {k: v for k, v in DRUGS[0].items() if k != "DOSE"}
+    client = ro2_client(make_data_dir, client_for, json.dumps({"Drugs": [*DRUGS, no_dose]}))
+    assert client.get("/api/health").status_code == 503
+    assert client.get("/api/ro2/drugs").status_code == 503
