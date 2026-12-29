@@ -6,6 +6,8 @@ The Rule-of-Two (RO2) tool lets researchers and reviewers explore how a drug's d
 
 The source spec's drug detail links are not part of this tool. Requirements RO-48 (open the detail page in a new tab when a locked point is clicked), RO-49 (a configurable detail-page address) and RO-50 (a user drug opens nothing) are withdrawn, because the toolbox has no drug detail page. Clicking a point keeps its highlight ring and opens nothing. The IDs are retired and not reused.
 
+RO-20 and RO-41 conflict on the tooltip, and RO-41 governs. RO-20 asks the tooltip to state the class in text; RO-41 fixes the tooltip's exact format, `<name>(DD=<dose> mg, logP=<logp>)`, which has no class in it, and RO-42 forbids reformatting it. The exact format wins, so the tooltip does not name the class. RO-20's tooltip clause is met instead by the marker shapes, which tell the classes apart without colour, and by the table's own Class column, which names each drug's class in words in every row; its legend and table clauses stand as written. RO-20's text is kept as it was.
+
 ## ADDED Requirements
 
 ### Requirement: RO-01 (Must) Missing values
