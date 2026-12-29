@@ -11,7 +11,7 @@ import {
   settledGeometry,
   type Geometry,
 } from './ro2-plot'
-
+// RO2 acceptance criteria (openspec/specs/ro2/spec.md),
 // RO2 acceptance criteria (ro2/SPEC.md section 9 and the add-ro2 delta spec),
 // run in a real browser against the built app and the fixture dataset
 // e2e/data/ro2.json: 12 drugs, 9 plotted (5 Most-DILI, 4 No-DILI), 3 excluded.
