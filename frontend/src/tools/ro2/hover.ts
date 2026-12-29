@@ -35,8 +35,11 @@ export function plainNumber(n: number): string {
 
 /** The tooltip text, `<name>(DD=<dose> mg, logP=<logp>)` (RO-41). The values are
  * the raw ones, as plain decimals: no rounding, no padding, no exponent, no
- * locale (RO-42). Anything that shows a drug's text,
- * including a keyboard route (RO-44), builds it here. */
+ * locale (RO-42). It has one caller, `hoverAt`: the tooltip is shown to a
+ * pointer only. Nothing on the plot is focusable (the canvases are
+ * `aria-hidden`), so there is no keyboard route to this text (RO-44, a
+ * Should). The table carries the same values, in its own cells, for keyboard
+ * and screen-reader users. A caller that shows this text builds it here. */
 export function tooltipText(name: string, dose: number, logP: number): string {
   return `${name}(DD=${plainNumber(dose)} mg, logP=${plainNumber(logP)})`
 }
