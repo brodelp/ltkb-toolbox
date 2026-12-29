@@ -97,6 +97,7 @@ export function PlotCanvases({
  * A tooltip over the plot. It is real text in the page, not canvas drawing, so
  * assistive technology can reach it; whoever shows it (today only the pointer:
  * nothing on the plot is focusable)
+ * passes the text and the data point's pixel position. It never takes the
  * pointer, so it cannot end its own hover. It is measured after render and
  * placed before paint.
  */
