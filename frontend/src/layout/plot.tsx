@@ -24,7 +24,13 @@ export function ToggleButton({
   return (
     <button
       type="button"
-      className={pressed ? 'usa-button' : 'usa-button usa-button--outline'}
+      // Set apart from the forms above it: a separate control, not one of
+      // their buttons.
+      className={
+        pressed
+          ? 'usa-button margin-top-4'
+          : 'usa-button usa-button--outline margin-top-4'
+      }
       aria-pressed={pressed}
       onClick={onClick}
     >
