@@ -25,6 +25,7 @@ import {
 import { clickActions, drawnUserDrugs } from './click'
 import {
   buildRo2Data,
+  describeCounts,
   fetchRo2Drugs,
   inRegionPlotted,
   type Ro2Class,
@@ -495,6 +496,10 @@ export default function Ro2Page() {
           </PlotTooltip>
         )}
       </PlotCanvases>
+      {/* RO-08: neither the plot nor the table is silently partial. Only once
+          the data is here: before that there is no count to state, and after a
+          failure a statement about 0 of 0 drugs would read as a fact. */}
+      {data && <p>{describeCounts(data.counts)}</p>}
       {table}
       <section aria-label="logP help">
         <p>

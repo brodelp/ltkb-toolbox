@@ -650,6 +650,8 @@ for (const [how, fail] of [
     // The visible message, in the live region, and no data.
     await expect(dataStatus(page)).toHaveText(MSG_DATA_FAILED)
     await expect(page.getByText('0 rows', { exact: true })).toBeVisible()
+    // RO-08: no statement about how many drugs are plotted, not even "0 of 0".
+    await expect(page.getByText(/drugs? (is|are) plotted/)).toHaveCount(0)
     expect(requested.length).toBeGreaterThan(0) // the page did ask, and the request failed
     // The page is the tool's own (not the shell's data-failure page): its controls are there.
     await expect(go(page)).toBeVisible()
@@ -685,6 +687,20 @@ for (const [how, fail] of [
     expect(await thresholdColumn(page, g, g.at(2, 0).px)).toBeLessThan(NO_LINE)
   })
 }
+
+// RO-08: the page says how many drugs are plotted, out of how many, and why the rest are not.
+// The fixture has 12 drugs: 9 plotted, one with no dose, one with no logP, one with a logP of 12.
+test('RO-08 the page states 9 of 12 drugs are plotted, and why the other 3 are not', async ({
+  page,
+}) => {
+  await openLoaded(page)
+  await expect(
+    page.getByText(
+      '9 of 12 drugs are plotted. Of the rest, 1 has no daily dose, 1 has no logP, and 1 has a logP outside the plotted range.',
+      { exact: true },
+    ),
+  ).toBeVisible()
+})
 
 // --- Browser-only checks carried from earlier reviews --------------------------------
 

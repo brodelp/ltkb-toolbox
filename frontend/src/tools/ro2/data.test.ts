@@ -9,12 +9,14 @@ import {
   X_RANGE,
   Y_RANGE,
   buildRo2Data,
+  describeCounts,
   classifyDili,
   inPlottedRange,
   inRegion,
   inRegionPlotted,
   sides,
   sidesPlotted,
+  type Ro2Counts,
   type RawDrug,
 } from './data'
 
@@ -359,5 +361,76 @@ describe('inPlottedRange', () => {
     expect(inPlottedRange(NaN, 0)).toBe(false)
     expect(inPlottedRange(-Infinity, 0)).toBe(false)
     expect(inPlottedRange(0, Infinity)).toBe(false)
+  })
+})
+
+describe('describeCounts (RO-08)', () => {
+  const counts = (over: Partial<Ro2Counts> = {}): Ro2Counts => ({
+    total: 20,
+    plotted: 20,
+    missingDose: 0,
+    missingLogP: 0,
+    doseOutOfRange: 0,
+    logPOutOfRange: 0,
+    unclassified: 0,
+    byClass: { most: 0, no: 0 },
+    ...over,
+  })
+
+  it('states plotted out of total, and each reason that applies', () => {
+    expect(
+      describeCounts(
+        counts({
+          plotted: 9,
+          total: 12,
+          missingDose: 1,
+          missingLogP: 1,
+          logPOutOfRange: 1,
+        }),
+      ),
+    ).toBe(
+      '9 of 12 drugs are plotted. Of the rest, 1 has no daily dose, 1 has no logP, and 1 has a logP outside the plotted range.',
+    )
+  })
+
+  it('reads every figure from the counts, not from fixed numbers', () => {
+    const text = describeCounts(
+      counts({ plotted: 7, total: 30, missingDose: 20, logPOutOfRange: 3 }),
+    )
+    expect(text).toBe(
+      '7 of 30 drugs are plotted. Of the rest, 20 have no daily dose and 3 have a logP outside the plotted range.',
+    )
+  })
+
+  it('names the other two reasons when they apply', () => {
+    expect(
+      describeCounts(
+        counts({ plotted: 17, doseOutOfRange: 2, unclassified: 1 }),
+      ),
+    ).toBe(
+      '17 of 20 drugs are plotted. Of the rest, 2 have a daily dose outside the plotted range and 1 has a DILI concern value in neither class.',
+    )
+  })
+
+  it('says so plainly when nothing is left out, or there is nothing', () => {
+    expect(describeCounts(counts())).toBe('All 20 drugs are plotted.')
+    expect(describeCounts(counts({ total: 1, plotted: 1 }))).toBe(
+      'The one drug in the dataset is plotted.',
+    )
+    expect(describeCounts(counts({ total: 0, plotted: 0 }))).toBe(
+      'The dataset has no drugs.',
+    )
+  })
+
+  it('states the reference dataset: 329 of 504, 170 / 1 / 4', () => {
+    const file = fileURLToPath(
+      new URL('../../../../data/ro2.json', import.meta.url),
+    )
+    const { Drugs } = JSON.parse(readFileSync(file, 'utf8')) as {
+      Drugs: RawDrug[]
+    }
+    expect(describeCounts(buildRo2Data(Drugs).counts)).toBe(
+      '329 of 504 drugs are plotted. Of the rest, 170 have no daily dose, 1 has no logP, and 4 have a logP outside the plotted range.',
+    )
   })
 })

@@ -223,6 +223,60 @@ export function inRegion(
   return right && upper
 }
 
+/** The reasons a drug is left out, as a phrase for one drug and for several.
+ * In the order of `Ro2Counts`, which is the order they are tested in. */
+const REASON_PHRASES: ReadonlyArray<
+  readonly [
+    Exclude<keyof Ro2Counts, 'total' | 'plotted' | 'byClass'>,
+    string,
+    string,
+  ]
+> = [
+  ['missingDose', 'has no daily dose', 'have no daily dose'],
+  ['missingLogP', 'has no logP', 'have no logP'],
+  [
+    'doseOutOfRange',
+    'has a daily dose outside the plotted range',
+    'have a daily dose outside the plotted range',
+  ],
+  [
+    'logPOutOfRange',
+    'has a logP outside the plotted range',
+    'have a logP outside the plotted range',
+  ],
+  [
+    'unclassified',
+    'has a DILI concern value in neither class',
+    'have a DILI concern value in neither class',
+  ],
+]
+
+/**
+ * RO-08: how many drugs are plotted, out of how many, and why the rest are
+ * not. Every figure is read from `counts`; a reason that applies to no drug is
+ * left out, so the sentence is as long as the data makes it.
+ */
+export function describeCounts(counts: Ro2Counts): string {
+  const { total, plotted } = counts
+  if (total === 0) return 'The dataset has no drugs.'
+  if (plotted === total) {
+    return total === 1
+      ? 'The one drug in the dataset is plotted.'
+      : `All ${total} drugs are plotted.`
+  }
+  const reasons = REASON_PHRASES.flatMap(([key, one, many]) =>
+    counts[key] > 0 ? [`${counts[key]} ${counts[key] === 1 ? one : many}`] : [],
+  )
+  const list =
+    reasons.length <= 2
+      ? reasons.join(' and ')
+      : `${reasons.slice(0, -1).join(', ')}, and ${reasons[reasons.length - 1]}`
+  return (
+    `${plotted} of ${total} ${total === 1 ? 'drug is' : 'drugs are'} plotted. ` +
+    `Of the rest, ${list}.`
+  )
+}
+
 /** Fetches the dataset from the backend. */
 export async function fetchRo2Drugs(): Promise<RawDrug[]> {
   const response = await fetch('/api/ro2/drugs')

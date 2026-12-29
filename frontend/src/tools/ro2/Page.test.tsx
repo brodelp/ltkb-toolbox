@@ -1157,6 +1157,54 @@ describe('RESET (RO-61)', () => {
   })
 })
 
+describe('the statement of what is plotted (RO-08)', () => {
+  it('states 329 of 504 and the three reasons for the reference dataset', async () => {
+    const file = resolve(process.cwd(), '../data/ro2.json')
+    const reference = (
+      JSON.parse(readFileSync(file, 'utf8')) as { Drugs: RawDrug[] }
+    ).Drugs
+    await loaded(reference)
+    expect(
+      screen.getByText(
+        '329 of 504 drugs are plotted. Of the rest, 170 have no daily dose, 1 has no logP, and 4 have a logP outside the plotted range.',
+      ),
+    ).toBeVisible()
+  })
+
+  it('derives its figures from the dataset it was given', async () => {
+    await loaded([
+      raw(1, 500, 4),
+      raw(2, 10, 1),
+      raw(3, -99999, 2),
+      raw(4, 50, 15),
+    ])
+    expect(
+      screen.getByText(
+        '2 of 4 drugs are plotted. Of the rest, 1 has no daily dose and 1 has a logP outside the plotted range.',
+      ),
+    ).toBeVisible()
+  })
+
+  it('states nothing while the data is loading', () => {
+    render(<Ro2Page />)
+    expect(
+      screen.queryByText(/plotted|no drugs|0 of 0/),
+    ).not.toBeInTheDocument()
+  })
+
+  it('states nothing after the data failed, rather than a fact about 0 of 0', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.reject(new Error('down'))),
+    )
+    render(<Ro2Page />)
+    await act(async () => undefined)
+    expect(
+      screen.queryByText(/plotted|no drugs|0 of 0/),
+    ).not.toBeInTheDocument()
+  })
+})
+
 describe('a dataset that cannot be loaded (RO-03)', () => {
   const ERROR = /could not be loaded/i
   const click = (el: Element, px: number, py: number) =>
