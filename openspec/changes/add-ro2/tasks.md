@@ -61,6 +61,7 @@ and the backend checks with
 - [x] 7.3 Add `/ro2` to `e2e/tests/a11y.spec.ts` in each reachable state: fresh, with a user drug added, with an invalid input message showing, and with the dataset request failing via the same `page.route` interception as 7.2. Verify `sh ci/e2e.sh` passes on Chromium, Firefox and WebKit.
 - [x] 7.4 Check the plot redraws correctly when the window is resized, at 200% text size and in a 320 px wide window (RO-68). Verify by resizing in the browser and recording what was checked.
 - [x] 7.5 Work through `docs/accessibility-checklist.md` with one screen reader and browser pair, paying attention to whether the table truly carries the plot's information and actions. Verify by recording the pair used and anything found not to apply, here and in the pull request.
+  - Done with NVDA + Firefox.
 - [x] 7.6 Update `README.md` and `docs/spec-standard.md` where they describe the dataset or the tool's route, and note that the drug detail links (RO-48 to RO-50) were dropped. Verify the documented commands run as written.
 - [x] 7.7 Run the full local check: both lint-and-test commands, `sh ci/check-versions.sh` and `sh ci/e2e.sh`. Verify all pass before opening the pull request.
 
