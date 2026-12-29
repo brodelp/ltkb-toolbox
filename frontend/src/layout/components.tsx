@@ -2,13 +2,17 @@ import type { ReactNode } from 'react'
 
 // Form building blocks, so a tool imports all layout components from here.
 export {
+  ActionButton,
   ExternalLink,
   Form,
+  NumericField,
   SelectField,
   SubmitButton,
   TextField,
 } from './forms'
 export type { FieldStatus } from './forms'
+export { DataTable } from './table'
+export type { TableColumn, TableRow } from './table'
 
 /** A tool's page: a heading and its content. Tools build pages from this. */
 export function Page({
@@ -41,3 +45,5 @@ export function Section({
     </section>
   )
 }
+
+export { PlotCanvases, PlotTooltip, ToggleButton } from './plot'

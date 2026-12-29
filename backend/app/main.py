@@ -8,7 +8,7 @@ from app.data import DataState, load_data_state
 from app.security import add_security_headers
 from app.settings import Settings
 from app.static import mount_static
-from app.tools import mount_tool_routers
+from app.tools import DATASET_VALIDATORS, mount_tool_routers
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -17,7 +17,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # Data is read once per start. Replacing files needs a restart (TB-14).
-        app.state.data = load_data_state(settings.data_dir)
+        app.state.data = load_data_state(settings.data_dir, DATASET_VALIDATORS)
         yield
 
     app = FastAPI(

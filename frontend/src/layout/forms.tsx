@@ -1,4 +1,4 @@
-import type { FormEvent, ReactNode } from 'react'
+import type { ComponentProps, FormEvent, ReactNode } from 'react'
 
 /**
  * The state of a form field. Every field always shows its state as text;
@@ -82,6 +82,17 @@ export function TextField({
   )
 }
 
+/**
+ * A labelled numeric entry with its own inline message. It is a TextField
+ * fixed to the decimal keypad, so a tool cannot forget `inputMode`; the value
+ * is still text, never type="number".
+ */
+export function NumericField(
+  props: Omit<ComponentProps<typeof TextField>, 'inputMode'>,
+) {
+  return <TextField {...props} inputMode="decimal" />
+}
+
 /** A labelled single choice. An empty value shows the placeholder prompt. */
 export function SelectField({
   id,
@@ -143,6 +154,25 @@ export function SubmitButton({
 }) {
   return (
     <button type="submit" className="usa-button" disabled={disabled}>
+      {children}
+    </button>
+  )
+}
+
+/** A secondary action in a form that does not submit it, such as RESET. */
+export function ActionButton({
+  onClick,
+  children,
+}: {
+  onClick?: () => void
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      className="usa-button usa-button--outline"
+      onClick={onClick}
+    >
       {children}
     </button>
   )

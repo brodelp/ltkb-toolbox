@@ -33,6 +33,14 @@ describe('registry entries', () => {
     },
   )
 
+  it('names the RO2 tool exactly, with its dataset and API', () => {
+    const ro2 = productionTools.find((t) => t.id === 'ro2')
+    expect(ro2?.name).toBe('Rule-of-Two (RO2)')
+    expect(ro2?.route).toBe('/ro2')
+    expect(ro2?.dataset).toEqual({ id: 'ro2' })
+    expect(ro2?.hasApi).toBe(true)
+  })
+
   it('the shipped registry is valid', () => {
     expect(validateRegistry(tools)).toEqual([])
   })
@@ -40,7 +48,7 @@ describe('registry entries', () => {
   // Fixture tools, including a deliberately broken one, must never reach a
   // production build. Outside `--mode e2e` the registry is the production list.
   it('ships exactly the production tools, with no fixtures', () => {
-    expect(productionTools.map((t) => t.id)).toEqual(['dili-score'])
+    expect(productionTools.map((t) => t.id)).toEqual(['dili-score', 'ro2'])
     expect(tools).toEqual(productionTools)
   })
 })

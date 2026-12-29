@@ -1,5 +1,6 @@
 {
   "datasets": [
-    { "id": "ltkb", "source": "LTKB (test fixture)", "date": "2026-01-15", "files": ["ltkb.txt"] }
+    { "id": "ltkb", "source": "LTKB (test fixture)", "date": "2026-01-15", "files": ["ltkb.txt"] },
+    { "id": "ro2", "source": "LTKB (test fixture)", "date": "unknown", "files": ["ro2.json"] }
   ]
 }

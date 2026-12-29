@@ -10,9 +10,16 @@ from pathlib import Path
 
 from fastapi import APIRouter, FastAPI
 
+from app.data import DatasetValidator
+from app.tool_ro2 import load_ro2
+from app.tool_ro2 import router as ro2_router
+
 API_TOOLS_FILE = Path(__file__).with_name("api_tools.json")
 
-TOOL_ROUTERS: dict[str, APIRouter] = {}
+TOOL_ROUTERS: dict[str, APIRouter] = {"ro2": ro2_router}
+
+# Tools whose dataset is checked at startup, keyed by dataset id.
+DATASET_VALIDATORS: dict[str, DatasetValidator] = {"ro2": load_ro2}
 
 
 def load_api_tool_ids() -> list[str]:

@@ -3,9 +3,11 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import {
+  ActionButton,
   ExternalLink,
   type FieldStatus,
   Form,
+  NumericField,
   SelectField,
   SubmitButton,
   TextField,
@@ -111,6 +113,69 @@ describe('TextField', () => {
   })
 })
 
+describe('NumericField', () => {
+  function renderNumeric(status: FieldStatus, message: string) {
+    render(
+      <NumericField
+        id="threshold"
+        label="Dose threshold (mg)"
+        value=""
+        onChange={() => {}}
+        status={status}
+        message={message}
+      />,
+    )
+    return screen.getByRole('textbox', { name: 'Dose threshold (mg)' })
+  }
+
+  it('is a decimal text entry, never type="number"', () => {
+    const input = renderNumeric('empty', 'Required')
+    expect(input).toHaveAttribute('type', 'text')
+    expect(input).toHaveAttribute('inputmode', 'decimal')
+  })
+
+  it.each(statuses)('reports the %s state in text', (status, message) => {
+    const input = renderNumeric(status, message)
+    expect(input).toHaveAccessibleDescription(message)
+    expect(document.getElementById('threshold-status')).toHaveTextContent(
+      message,
+    )
+  })
+
+  it.each(statuses)(
+    'marks only invalid as an error (%s)',
+    (status, message) => {
+      const input = renderNumeric(status, message)
+      const text = document.getElementById('threshold-status')
+      if (status === 'invalid') {
+        expect(input).toHaveAttribute('aria-invalid', 'true')
+        expect(text).toHaveClass('usa-error-message')
+      } else {
+        expect(input).not.toHaveAttribute('aria-invalid')
+        expect(text).toHaveClass('usa-hint')
+      }
+    },
+  )
+
+  it('reports what is typed', async () => {
+    const onChange = vi.fn()
+    render(
+      <NumericField
+        id="t"
+        label="T"
+        value=""
+        onChange={onChange}
+        status="empty"
+        message="Required"
+      />,
+    )
+    await userEvent
+      .setup()
+      .type(screen.getByRole('textbox', { name: 'T' }), '5')
+    expect(onChange).toHaveBeenCalledWith('5')
+  })
+})
+
 describe('SelectField', () => {
   it('is labelled and starts on a disabled prompt when nothing is selected', () => {
     const select = renderSelect('empty', 'Required')
@@ -186,6 +251,28 @@ describe('SubmitButton', () => {
     expect(button).toBeDisabled()
     rerender(<SubmitButton disabled={false}>Calculate</SubmitButton>)
     expect(button).toBeEnabled()
+  })
+})
+
+describe('ActionButton', () => {
+  it('is a plain button: it never submits the form it sits in', async () => {
+    const onSubmit = vi.fn()
+    const onClick = vi.fn()
+    render(
+      <Form onSubmit={onSubmit} aria-label="Example">
+        <ActionButton onClick={onClick}>RESET</ActionButton>
+      </Form>,
+    )
+    const button = screen.getByRole('button', { name: 'RESET' })
+    expect(button).toHaveAttribute('type', 'button')
+    await userEvent.click(button)
+    expect(onClick).toHaveBeenCalledTimes(1)
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('can be used before it has behaviour', async () => {
+    render(<ActionButton>RESET</ActionButton>)
+    await userEvent.click(screen.getByRole('button', { name: 'RESET' }))
   })
 })
 

@@ -1,0 +1,112 @@
+{
+  "Drugs": [
+    {
+      "LTKBID": 90001,
+      "LTKBID1": "LT90001",
+      "Name": "FxHighHigh",
+      "DOSE": 1000,
+      "ALOGP": 5,
+      "vDILI": "vMost-DILI-Concern",
+      "RM": "NA"
+    },
+    {
+      "LTKBID": 90002,
+      "LTKBID1": "LT90002",
+      "Name": "FxHighLow",
+      "DOSE": 1000,
+      "ALOGP": 1,
+      "vDILI": "vNo-DILI-Concern",
+      "RM": "NA"
+    },
+    {
+      "LTKBID": 90003,
+      "LTKBID1": "LT90003",
+      "Name": "FxLowHigh",
+      "DOSE": 10,
+      "ALOGP": 5,
+      "vDILI": "vMost-DILI-Concern",
+      "RM": "NA"
+    },
+    {
+      "LTKBID": 90004,
+      "LTKBID1": "LT90004",
+      "Name": "FxLowLow",
+      "DOSE": 10,
+      "ALOGP": 1,
+      "vDILI": "vNo-DILI-Concern",
+      "RM": "NA"
+    },
+    {
+      "LTKBID": 90005,
+      "LTKBID1": "LT90005",
+      "Name": "FxBoundary",
+      "DOSE": 100,
+      "ALOGP": 3,
+      "vDILI": "vMost-DILI-Concern",
+      "RM": "NA"
+    },
+    {
+      "LTKBID": 90006,
+      "LTKBID1": "LT90006",
+      "Name": "FxNoDose",
+      "DOSE": -99999,
+      "ALOGP": 2,
+      "vDILI": "vNo-DILI-Concern",
+      "RM": "NA"
+    },
+    {
+      "LTKBID": 90007,
+      "LTKBID1": "LT90007",
+      "Name": "FxNoLogP",
+      "DOSE": 50,
+      "ALOGP": -99999,
+      "vDILI": "vMost-DILI-Concern",
+      "RM": "NA"
+    },
+    {
+      "LTKBID": 90008,
+      "LTKBID1": "LT90008",
+      "Name": "FxBadLogP",
+      "DOSE": 200,
+      "ALOGP": 12,
+      "vDILI": "vNo-DILI-Concern",
+      "RM": "NA"
+    },
+    {
+      "LTKBID": 90009,
+      "LTKBID1": "LT90009",
+      "Name": "FxTwinA",
+      "DOSE": 500,
+      "ALOGP": 4,
+      "vDILI": "vMost-DILI-Concern",
+      "RM": "NA"
+    },
+    {
+      "LTKBID": 90010,
+      "LTKBID1": "LT90010",
+      "Name": "FxTwinB",
+      "DOSE": 510,
+      "ALOGP": 4.1,
+      "vDILI": "vNo-DILI-Concern",
+      "RM": "NA"
+    },
+    {
+      "LTKBID": 90011,
+      "LTKBID1": "LT90011",
+      "Name": "FxMinDose",
+      "DOSE": 0.001,
+      "ALOGP": 0,
+      "vDILI": "vNo-DILI-Concern",
+      "RM": "NA"
+    },
+    {
+      "LTKBID": 90012,
+      "LTKBID1": "LT90012",
+      "Name": "FxMinLogP",
+      "DOSE": 20,
+      "ALOGP": -10,
+      "vDILI": "vMost-DILI-Concern",
+      "RM": "NA"
+    }
+  ]
+}

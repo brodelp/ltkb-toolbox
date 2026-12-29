@@ -26,6 +26,8 @@ FROM frontend-deps AS frontend-check
 COPY frontend/ ./
 # One frontend test compares the registry with the backend's tool list.
 COPY backend/app/api_tools.json /build/backend/app/api_tools.json
+# The RO2 data module is tested against the real dataset.
+COPY data/ro2.json /build/data/ro2.json
 RUN npm run lint && npm test
 
 FROM frontend-deps AS frontend-build
@@ -49,6 +51,8 @@ RUN uv sync --frozen --no-dev --no-install-project
 FROM backend-base AS backend-check
 RUN uv sync --frozen --no-install-project
 COPY backend/ ./
+# One backend test loads the real RO2 dataset from ../data.
+COPY data/ro2.json /app/data/ro2.json
 RUN uv run ruff check . && uv run ruff format --check . && uv run pytest -q
 
 # ---------- runtime ----------

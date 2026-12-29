@@ -23,6 +23,15 @@ export const productionTools: readonly ToolEntry[] = [
     route: '/dili-score',
     page: () => import('../tools/dili-score/Page'),
   },
+  {
+    id: 'ro2',
+    name: 'Rule-of-Two (RO2)',
+    description: 'Plot LTKB drugs by daily dose and lipophilicity.',
+    route: '/ro2',
+    page: () => import('../tools/ro2/Page'),
+    dataset: { id: 'ro2' },
+    hasApi: true,
+  },
 ]
 
 // Every build has the production tools. Fixture tools are added only in
