@@ -34,6 +34,7 @@ import {
 import { hoverAt, plainNumber } from './hover'
 import {
   createTransform,
+  thresholdPixels,
   type CrosshairPosition,
   type PlotSize,
   type Ring,
@@ -103,7 +104,9 @@ function crosshairAt(
   thresholdY: number,
   pointer: CrosshairPosition | null,
 ): CrosshairPosition | null {
-  if (locked) return loaded ? t.toPixel(thresholdX, thresholdY) : null
+  // Clamped as the dashed lines are, so a threshold typed beyond the axes
+  // leaves the crosshair on the grid edge with the lines (RO-26, RO-28).
+  if (locked) return loaded ? thresholdPixels(t, thresholdX, thresholdY) : null
   if (!pointer) return null
   const { left, right, top, bottom } = t.grid
   return {

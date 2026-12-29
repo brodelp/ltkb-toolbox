@@ -554,6 +554,19 @@ describe('typed thresholds (RO-36, RO-72)', () => {
     expect(logPField()).toHaveValue('3')
   })
 
+  it('keeps the locked crosshair on the grid edge, with the lines, for thresholds beyond the axes (RO-26, RO-28)', async () => {
+    await loaded()
+    const user = await typeBoth('1e9', '50')
+    await user.click(apply())
+    expect(toggle()).toHaveAttribute('aria-pressed', 'false') // still locked
+    const edge = T.toPixel(5.8, 10)
+    expect(lastOverlay().crosshair).toEqual({ px: edge.px, py: edge.py })
+    const low = await typeBoth('1e-9', '-50')
+    await low.click(apply())
+    const corner = T.toPixel(-3, -10)
+    expect(lastOverlay().crosshair).toEqual({ px: corner.px, py: corner.py })
+  })
+
   it('moves the thresholds in plotted space and re-locks the crosshair there (RO-36)', async () => {
     await loaded()
     const user = await typeBoth('250', '1.4')

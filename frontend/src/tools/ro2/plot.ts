@@ -226,7 +226,11 @@ const clamp = (v: number, lo: number, hi: number) =>
 
 /** The threshold position in pixels, clamped to the grid for drawing only;
  * the stored thresholds are never altered (RO-26). */
-function thresholdPixels(t: Transform, thresholdX: number, thresholdY: number) {
+export function thresholdPixels(
+  t: Transform,
+  thresholdX: number,
+  thresholdY: number,
+) {
   const { px, py } = t.toPixel(
     clamp(thresholdX, X_RANGE[0], X_RANGE[1]),
     clamp(thresholdY, Y_RANGE[0], Y_RANGE[1]),
