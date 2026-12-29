@@ -51,6 +51,8 @@ RUN uv sync --frozen --no-dev --no-install-project
 FROM backend-base AS backend-check
 RUN uv sync --frozen --no-install-project
 COPY backend/ ./
+# One backend test loads the real RO2 dataset from ../data.
+COPY data/ro2.json /app/data/ro2.json
 RUN uv run ruff check . && uv run ruff format --check . && uv run pytest -q
 
 # ---------- runtime ----------
