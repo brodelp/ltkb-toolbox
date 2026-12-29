@@ -1709,7 +1709,7 @@ describe('the table follows the plot (RO-70)', () => {
     expect(userMarks()).toEqual(kept)
   })
 
-  it('puts user drugs first, newest last among them, above the 329 dataset rows', async () => {
+  it('puts user drugs first, newest last among them, above the two dataset rows', async () => {
     await loaded()
     const user = userEvent.setup()
     await addDrug(user, 'A', '500', '4.5')
@@ -2133,7 +2133,7 @@ describe('the table does not cost the plot (RO-10), at the reference size', () =
     expect(fake.tableRenders).toBe(renders)
   })
 
-  it('leaves the scene alone for a row action, and renders the table no more than once', async () => {
+  it('leaves the scene alone for a row action, and does not render the table again', async () => {
     await loadedReference()
     const scene = lastScene()
     const scenes = fake.scenes.length
