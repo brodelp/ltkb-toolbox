@@ -36,7 +36,7 @@ COPY frontend/ ./
 RUN npm run build -- --mode ${VITE_MODE}
 
 # ---------- backend ----------
-FROM python:3.15.3-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS backend-base
+FROM python:3.15.3-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS backend-base
 ARG UV_VERSION
 RUN pip install --no-cache-dir "uv==${UV_VERSION}"
 # Use only the base image's Python. If it does not satisfy requires-python in pyproject.toml,
@@ -56,7 +56,7 @@ COPY data/ro2.json /app/data/ro2.json
 RUN uv run ruff check . && uv run ruff format --check . && uv run pytest -q
 
 # ---------- runtime ----------
-FROM python:3.15.3-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS runtime
+FROM python:3.15.3-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS runtime
 ARG APP_VERSION=dev
 
 # Security fixes: the base image can lag behind Debian's patched packages, so upgrade them
